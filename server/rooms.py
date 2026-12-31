@@ -3,6 +3,8 @@ import re
 import secrets
 import time
 
+QUEUE_LIMIT = 1000
+
 
 class Problem(Exception):
     def __init__(self, message, status=400):
@@ -56,8 +58,8 @@ def change(room, user, data):
     queue = room["queue"]
     if action == "add":
         song = track(data)
-        if len(queue) >= 100 or sum(s["by"] == user for s in queue) >= 10:
-            raise Problem("待唱已满，请唱几首后再点")
+        if len(queue) >= QUEUE_LIMIT:
+            raise Problem(f"待唱已满（{QUEUE_LIMIT} 首），请先切歌或移除待唱歌曲")
         if any(video(s) == video(song) for s in queue + ([current] if current else [])):
             raise Problem("这首歌已在歌单里")
         queue.append(dict(**song, by=user, id=secrets.token_hex(8), at=int(time.time())))

@@ -46,6 +46,16 @@ enum Smoke {
                 """)
                 if let state = result as? String, state == "room" || state == "lobby" {
                     try state.write(to: file, atomically: true, encoding: .utf8)
+                    if state == "lobby" {
+                        // 系统首次打开自定义链接会等待用户确认。模拟器直接测试同一个应用回调。
+                        let application = UIApplication.shared
+                        guard let delegate = application.delegate as? AppDelegate,
+                              !delegate.application(application, open: URL(string: "singroom://join/12")!),
+                              delegate.application(application, open: URL(string: "singroom://join/123456")!) else {
+                            try "failed invitation".write(to: file, atomically: true, encoding: .utf8)
+                            return
+                        }
+                    }
                     return
                 }
                 try await Task.sleep(nanoseconds: 250_000_000)

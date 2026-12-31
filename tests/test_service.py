@@ -6,12 +6,39 @@ from aiohttp import CookieJar
 from aiohttp.test_utils import TestClient, TestServer
 
 from server.main import create_app
-from server.rooms import Problem, track
+from server.rooms import Problem, change, new_room, track
 import pytest
 
 
 def song(i):
     return dict(bv=f"BV{i:010}", p=1, title=f"测试视频 {i}")
+
+
+def test_queue_capacity():
+    room = new_room("聚会", "123456")
+
+    def add(i, user="甲甲"):
+        change(room, user, dict(action="add", **song(i)))
+
+    for i in range(1001):
+        add(i)
+    assert room["current"]["bv"] == song(0)["bv"]
+    assert len(room["queue"]) == 1000
+    version = room["version"]
+    for user in ("甲甲", "乙乙"):
+        with pytest.raises(Problem, match="1000"):
+            add(1001, user)
+    assert room["version"] == version
+    assert len(room["queue"]) == 1000
+    change(room, "乙乙", dict(action="skip", id=room["current"]["id"]))
+    add(1001, "乙乙")
+    assert room["current"]["bv"] == song(1)["bv"]
+    assert len(room["queue"]) == 1000 and room["queue"][-1]["by"] == "乙乙"
+    change(room, "甲甲", dict(action="remove", id=room["queue"][0]["id"]))
+    with pytest.raises(Problem, match="已在歌单"):
+        add(1001)
+    add(1002)
+    assert len(room["queue"]) == 1000
 
 
 @pytest.mark.parametrize("bad", [dict(bv="bad"), dict(p=0), dict(p=True), dict(alt=song(1)), dict(title="")])

@@ -75,7 +75,11 @@ def compile_app(work, simulator):
 
 def smoke(app, check_server):
     devices = json.loads(run("xcrun", "simctl", "list", "devices", "available", "-j", output=True))["devices"]
-    device = next(d for runtime in reversed(list(devices)) if ".iOS-" in runtime
+    # 优先选择与使用的 SDK 匹配的运行时，避免跨版本模拟器首次启动过慢。
+    sdk = run("xcrun", "--sdk", "iphonesimulator", "--show-sdk-version", output=True)
+    preferred = ".iOS-" + "-".join(sdk.split(".")[:2])
+    runtimes = sorted(devices, key=lambda name: preferred in name, reverse=True)
+    device = next(d for runtime in runtimes if ".iOS-" in runtime
                   for d in devices[runtime] if d["name"].startswith("iPhone") and d["state"] == "Shutdown")
     udid = device["udid"]
     print("Testing", device["name"])
@@ -88,7 +92,7 @@ def smoke(app, check_server):
         status = folder/"Documents/smoke.txt"
 
         def wait_for(expected):
-            for _ in range(60):
+            for _ in range(100):
                 result = status.read_text() if status.exists() else ""
                 if result == expected:
                     print("iPhone WebKit OK:", result, flush=True)
@@ -99,8 +103,6 @@ def smoke(app, check_server):
             raise RuntimeError(f"expected {expected}, got {result!r}")
 
         run(*sim, "launch", udid, BUNDLE, *(["--check-server"] if check_server else []))
-        wait_for("lobby")
-        run(*sim, "openurl", udid, "singroom://join/123456")
         wait_for("room")
     finally:
         run(*sim, "shutdown", udid)

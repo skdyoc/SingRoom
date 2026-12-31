@@ -1,0 +1,21 @@
+[Unit]
+Description=SingRoom
+After=network.target
+
+[Service]
+User=singroom
+Group=singroom
+WorkingDirectory=/opt/singroom
+ExecStart=/opt/singroom/.venv/bin/python -m server.main --host 127.0.0.1 --port 8786 --data /var/lib/singroom
+StateDirectory=singroom
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+Restart=on-failure
+RestartSec=4
+
+[Install]
+WantedBy=multi-user.target

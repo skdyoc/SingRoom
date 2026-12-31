@@ -1,0 +1,293 @@
+"use strict";
+const $ = s => document.querySelector(s);
+const main = $("main"), modal = $("#dialog");
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let user, room, tab = "search", searches = [], favorites = [], playerKey, poll, timer;
+let screenMode = false;
+const address = new URL(location.href);
+const codeInLink = address.searchParams.get("room") || "";
+function toast(msg) {
+  const box = $("#toast");
+  box.textContent = msg;
+  box.hidden = false;
+  clearTimeout(timer);
+  timer = setTimeout(() => box.hidden = true, 3400);
+}
+async function api(op, data = {}, signal) {
+  const r = await fetch("api/"+op, {method:"POST", headers:{"Content-Type":"application/json","X-SingRoom":"1"},
+    body:JSON.stringify(data), signal});
+  if (r.status === 401) { poll?.abort(); auth(); }
+  const result = await r.json();
+  if (!r.ok) throw Error(result.error || "请求失败");
+  return result;
+}
+function button(label, action, cls="", id="") {
+  return `<button type="button" class="${cls}" data-action="${action}" data-id="${esc(id)}">${label}</button>`;
+}
+function popup(title, content) {
+  modal.innerHTML = `<div class="stack"><div class="line"><h2>${title}</h2>${button("关闭","close","flat")}</div>${content}<small class="accent" id="error"></small></div>`;
+  if (!modal.open) modal.showModal();
+}
+function error(e) {
+  if (e.name === "AbortError") return;
+  const msg = e.message === "Failed to fetch" ? "连接失败，请检查网络" : e.message;
+  if (modal.open) $("#error").textContent = msg;
+  else toast(msg);
+}
+function auth(register=false) {
+  modal.close();
+  user = room = null;
+  $("#account").textContent = "私人点歌台";
+  main.innerHTML = `<div class="welcome"><section class="hero">
+    <div class="eyebrow">SINGROOM　/　KTV</div>
+    <h1>今晚，<br>一起唱。</h1><p>手机点歌，大屏开唱。<br>把喜欢的 B 站视频排进同一张歌单。</p><div class="vinyl"></div>
+    </section><section class="card stack"><h2>${codeInLink ? '加入房间 '+esc(codeInLink) : '欢迎来到同唱'}</h2>
+    <div class="tabs">${button("登录","login",register?"":"active")}${button("注册","register",register?"active":"")}</div>
+    <form class="stack" id="${register?'register':'login'}">
+    <label>账号<input name="name" autocomplete="username" placeholder="中文、字母或数字" minlength="2" maxlength="20" required></label>
+    <label>密码<input name="password" autocomplete="${register?'new':'current'}-password" type="password" placeholder="至少 8 位" minlength="8" maxlength="128" required></label>
+    ${register?'<label>邀请码<input name="invite" placeholder="向组织聚会的朋友获取" required></label>':""}
+    <button class="primary">${register?"创建账号":"登录点歌台"}　→</button></form>
+    <small>使用同唱账号登录，无需提供 B 站密码。</small></section></div>`;
+}
+async function home(redirect=false) {
+  poll?.abort();
+  screenMode = false;
+  room = null;
+  modal.close();
+  const res = await api("me");
+  if (!res.name) { auth(); return; }
+  user = res.name;
+  $("#account").innerHTML = `<span>${esc(user)}</span>${button("退出登录","logout","flat")}`;
+  main.innerHTML = `<section class="lobby stack"><div class="eyebrow">SINGROOM　/　大厅</div>
+    <h1>今天跟谁唱？</h1><div class="columns">
+    <form id="join" class="card stack"><h2>加入房间</h2><input name="code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="输入 6 位房间号" required><button class="primary">加入房间　→</button></form>
+    <form id="create" class="card stack"><h2>新开一间</h2><input name="name" placeholder="给房间起个名字" maxlength="28" required><button>创建房间　＋</button></form></div>
+    ${res.rooms.length?'<h3>最近去过</h3>':""}<div class="columns">${res.rooms.map(r=>button(esc(r.name)+"<small>"+r.code+"　→</small>","join","folder",r.code)).join("")}</div></section>`;
+  if (redirect && codeInLink) {
+    try { await join(codeInLink); } catch (e) { error(e); }
+  } else history.replaceState(null, "", location.pathname);
+}
+async function join(code) { enter((await api("join",{code})).room); }
+function enter(r) {
+  room = r;
+  tab = "search"; searches = []; favorites = [];
+  history.replaceState(null, "", "?room="+r.code);
+  controller();
+  poll?.abort();
+  poll = new AbortController();
+  watch(poll.signal);
+}
+async function watch(signal) {
+  let lost = false;
+  while (!signal.aborted && room) {
+    try {
+      const result = await api("watch", {code:room.code, version:room.version}, signal);
+      if (signal.aborted) return;
+      if (lost) toast("已重新连接");
+      lost = false;
+      update(result.room);
+    } catch(e) {
+      if (signal.aborted) return;
+      if (!lost) toast("连接中断，正在重试…");
+      lost = true;
+      await new Promise(resolve => setTimeout(resolve,2000));
+    }
+  }
+}
+function update(r) {
+  if (!r || !room || room.code !== r.code || r.version <= room.version) return;
+  room = r;
+  render();
+}
+async function change(action, data={}) {
+  const res = await api("change",{...data,action,code:room.code});
+  update(res.room);
+}
+function controller() {
+  screenMode = false;
+  main.innerHTML = `<section class="line roomtop"><div class="row"><h2>${esc(room.name)}</h2><small>#${room.code}</small></div>
+    <div class="row">${button("邀请","invite")}${button("大屏模式","screen","primary")}${button("大厅","home","flat")}</div></section>
+    <div class="room"><div class="stack"><section id="playing" class="playing"></section>
+    <section class="card queue" id="queue"></section></div>
+    <section class="library card"><nav id="tabs"></nav><div id="list"></div></section></div>`;
+  library();
+  render();
+}
+function controls() {
+  const s = room.current;
+  return `<div class="controls">${s?button(room.playing?"暂停":"继续",room.playing?"pause":"play","",s.id)+button("重唱","replay","",s.id)
+    +(s.alt?button(room.backing?"切原唱":"切伴奏","backing","",s.id):"")+button("切歌 ⏭","skip","primary",s.id)
+    +button("−10 秒","rewind","",s.id)+button("＋10 秒","forward","",s.id):""}</div>`;
+}
+function render() {
+  if (screenMode) { drawScreen(); return; }
+  const s = room.current;
+  $("#playing").innerHTML = `<div class="vinyl"></div><div><div class="eyebrow">${s ? (room.playing?"正在唱":"已暂停") : "准备开唱"}</div>
+    <h2>${s?esc(s.title):"来点一首吧"}</h2><p class="muted">${s?esc(s.by)+" 点唱 · "+(s.alt?(room.backing?"伴奏":"原唱"):"P"+s.p):"在电脑上打开大屏模式，手机留在点歌台。"}</p></div>
+    ${s?controls()+`<label class="row"><small>音量</small><input type="range" id="volume" min="0" max="100" value="${room.volume}"><small>${room.volume}%</small></label>`:""}`;
+  $("#queue").innerHTML = `<div class="line"><h3>待唱　<span class="accent">${room.queue.length}</span></h3><small>所有人都能调序</small></div>`+
+    (room.queue.map((s,i)=>row(s,i,button("置顶","top","",s.id)+button("↑","up","",s.id)+button("↓","down","",s.id)+button("移除","remove","",s.id))).join("") || '<p class="empty">下一首，等你来点</p>');
+  if(tab==="history") library();
+}
+function row(s,i,actions) {
+  return `<div class="song"><span class="counter">${String(i+1).padStart(2,"0")}</span><div class="grow">
+    <strong>${esc(s.title)}</strong><small>${esc(s.by || s.bv)} · ${esc(s.duration || "P"+s.p)}${s.alt?" · 含伴奏":""}</small></div>
+    <div class="actions">${actions}</div></div>`;
+}
+function library() {
+  $("#tabs").innerHTML = Object.entries({search:"点歌",favorites:"我的收藏",history:"已唱"}).map(([id,label])=>button(label,id,tab===id?"active":"")).join("");
+  if (tab === "search") {
+    $("#list").innerHTML = `<form id="search" class="row search"><input name="query" placeholder="歌名、歌手、BV 号或分享链接" required maxlength="500"><button class="primary">搜索</button></form>
+      <div class="line"><small>可选择分 P，搭配伴奏版本</small>${button("手动点歌","manual","flat")}</div><div id="results"></div>`;
+    results();
+  } else {
+    const songs = tab==="favorites"?favorites:room.history;
+    $("#list").innerHTML = songs.map((s,i)=>row(s,i,button(tab==="favorites"?"取消收藏":"收藏",tab==="favorites"?"unsave":"save","",i)+button("再点","again","primary",i))).join("")
+      || '<p class="empty">这里还没有歌曲</p>';
+  }
+}
+function results() {
+  $("#results").innerHTML = searches.map((s,i)=>row(s,i,button("选版本","detail","",i)+button("＋ 点歌","add","primary",i))).join("") ||
+    '<p class="empty">搜一首你想唱的歌<br><small>也可以直接粘贴 B 站分享内容</small></p>';
+}
+function manual(q="", s=null) {
+  const match = String(q).match(/BV[a-zA-Z0-9]{10}/);
+  const page = Number(String(q).match(/[?&]p=(\d+)/)?.[1] || 1);
+  const parts = s?.parts || [];
+  const pages = parts.map(x=>`<option value="${x.p}" ${x.p===s.p?"selected":""}>P${x.p}　${esc(x.title)}</option>`).join("");
+  popup("选择点唱版本",`<form id="custom" class="stack">
+    <label>显示歌名<input name="title" required maxlength="150" placeholder="歌曲名" value="${esc(s?.title || "")}"></label>
+    <label>视频与分 P<div class="row"><input name="bv" placeholder="BV 号或完整链接" required value="${esc(s?.bv || match?.[0] || "")}">
+    ${pages?`<select name="p">${pages}</select>`:`<input type="number" name="p" min="1" max="9999" value="${page}" required aria-label="分 P">`}</div></label>
+    <label>伴奏版（可选）<input name="alt" placeholder="另一条 BV 链接，或同视频分 P 序号"></label>
+    <small>原唱与伴奏需分别提供。切换时从新版本开头播放。</small>
+    <div class="row"><button value="save">收藏</button><button class="primary grow" value="add">加入歌单</button></div></form>`);
+}
+function parseVideo(text,p=1) {
+  const bv = text.match(/BV[a-zA-Z0-9]{10}/)?.[0];
+  if (!bv) throw Error("请粘贴有效 BV 号或完整视频链接");
+  return {bv,p:Number(text.match(/[?&]p=(\d+)/)?.[1] || p)};
+}
+async function addSong(song,save=false) {
+  if (save) favorites = (await api("save",song)).songs;
+  else await change("add",song);
+  modal.close();
+  toast(save?"已加入收藏":"已点歌");
+}
+
+function qr() {
+  return `<img class="qr" src="qr/${room.code}" alt="扫码加入房间">`;
+}
+function screen() {
+  screenMode = true;
+  playerKey = "";
+  main.innerHTML = `<section id="screen"><div class="line"><div class="row">${button("点歌台","back")}<strong>${esc(room.name)} · ${room.code}</strong></div>
+    <div class="controls" id="desk"></div>${button("全屏","fullscreen")}</div>
+    <div class="stage"><div id="media"></div><aside class="stack">
+    <div id="now"></div><div class="stack center">${qr()}<h3>扫码点歌 · ${room.code}</h3></div>
+    <small id="hint">网页版可手动切歌。自动切歌、遥控音量和暂停请用 Windows 客户端。</small></aside></div></section>`;
+  drawScreen();
+}
+function sendControl() {
+  $("#frame")?.contentWindow?.postMessage({kind:"singroom",playing:room.playing,volume:room.volume,seek:room.seek||0},"https://player.bilibili.com");
+}
+function drawScreen() {
+  const song = room.current;
+  $("#desk").innerHTML = controls();
+  $("#now").innerHTML = `<div class="eyebrow">正在唱</div><h3>${esc(song?.title || "等待点歌")}</h3>
+    <small>${esc(song?.by)}</small><p class="accent">下一首</p><p>${esc(room.queue[0]?.title || "还没有安排")}</p>`;
+  const key = song ? [song.id,room.restart,room.backing].join("-") : "idle";
+  if (playerKey !== key) {
+    playerKey = key;
+    $("#hint").textContent = "网页版请手动切歌。自动切歌、快进、音量和暂停遥控请用 Windows 客户端。";
+    const v = room.backing ? song.alt : song;
+    $("#media").innerHTML = song ? `<iframe title="B 站播放器" id="frame" allow="autoplay; fullscreen" allowfullscreen
+      src="https://player.bilibili.com/player.html?bvid=${v.bv}&p=${v.p}&danmaku=0&autoplay=1"></iframe>` :
+      '<div class="hero"><div class="eyebrow">SINGROOM　/　LIVE</div><h1>等你开唱。</h1><div class="vinyl"></div></div>';
+    $("#frame")?.addEventListener("load", sendControl);
+  }
+  sendControl();
+}
+window.addEventListener("message", e => {
+  if (!screenMode || !room?.current || e.origin!=="https://player.bilibili.com" || e.source!==$("#frame")?.contentWindow) return;
+  if (e.data==="singroom-ready") {
+    $("#hint").textContent = "大屏已连接 · 播放结束后自动切歌";
+    sendControl();
+  }
+  if (e.data==="singroom-ended") change("ended",{id:room.current.id,revision:[room.restart,room.backing]}).catch(error);
+});
+async function click(action,id) {
+  switch(action) {
+    case "login": return auth();
+    case "register": return auth(true);
+    case "logout": await api("logout"); history.replaceState(null,"",location.pathname); return home();
+    case "home": return home();
+    case "join": return join(id);
+    case "screen": return screen();
+    case "back": if (document.fullscreenElement) await document.exitFullscreen(); return controller();
+    case "fullscreen": return document.fullscreenElement ? document.exitFullscreen() : $("#screen").requestFullscreen();
+    case "close": return modal.close();
+    case "invite": return popup("邀请朋友",`${qr()}<h2 class="center">房间号　${room.code}</h2><input readonly value="${esc(location.href)}" aria-label="房间链接"><p class="muted">扫码后登录即可加入，新账号需另填注册邀请码。</p>`);
+    case "favorites": favorites = (await api("favorites")).songs; tab=action; return library();
+    case "search": case "history": tab=action; return library();
+    case "manual": return manual($("#search input").value);
+    case "detail": {
+      const s = searches[id];
+      if (s.parts) return manual("",s);
+      try { manual("",(await api("search",{query:s.bv})).songs[0]); }
+      catch { manual("",s); }
+      return;
+    }
+    case "add": return addSong(searches[id]);
+    case "again": return addSong(tab==="favorites"?favorites[id]:room.history[id]);
+    case "save": return addSong(room.history[id],true);
+    case "unsave": favorites=(await api("unsave",favorites[id])).songs; return library();
+    default: return change(action,{id});
+  }
+}
+async function submit(form,submitter) {
+  const d = Object.fromEntries(new FormData(form));
+  switch(form.id) {
+    case "login": case "register": await api(form.id,d); return home(true);
+    case "create": return enter((await api("create",d)).room);
+    case "join": return join(d.code);
+    case "search": {
+      $("#results").innerHTML = '<div class="empty">正在搜索…</div>';
+      try {
+        searches = (await api("search",d)).songs;
+        if (!searches.length) throw Error("没搜到，换个关键词试试");
+        if (form.isConnected) results();
+      } catch(e) {
+        if (!form.isConnected) return;
+        $("#results").innerHTML = `<div class="stack empty">${esc(e.message)}
+          <a class="btn" target="_blank" rel="noopener noreferrer" href="https://search.bilibili.com/all?keyword=${encodeURIComponent(d.query)}">去 B 站搜索 ↗</a>${button("粘贴 BV 号点歌","manual")}</div>`;
+        if (/BV[a-zA-Z0-9]{10}/.test(d.query)) manual(d.query);
+      }
+      return;
+    }
+    case "custom": {
+      const song = {...parseVideo(d.bv,d.p),title:d.title};
+      const alt = d.alt.trim();
+      if (alt) song.alt = /^\d+$/.test(alt)?{bv:song.bv,p:Number(alt)}:parseVideo(alt);
+      return addSong(song,submitter?.value==="save");
+    }
+  }
+}
+$("#home").dataset.action = "home";
+document.addEventListener("click",async e=>{
+  const b = e.target.closest("[data-action]");
+  if (!b || b.disabled) return;
+  b.disabled=true;
+  try { await click(b.dataset.action,b.dataset.id); } catch(e) { error(e); } finally { b.disabled=false; }
+});
+document.addEventListener("submit", async e=>{
+  e.preventDefault();
+  const b=e.submitter;
+  if (b) b.disabled=true;
+  try { await submit(e.target,b); } catch(e) { error(e); } finally { if (b) b.disabled=false; }
+});
+document.addEventListener("change",e=>{
+  if (e.target.id==="volume") change("volume",{value:Number(e.target.value)}).catch(error);
+});
+home(true).catch(error);

@@ -1,0 +1,92 @@
+"""房间状态变更在单个 SQLite 事务中执行。"""
+import re
+import secrets
+import time
+
+
+class Problem(Exception):
+    def __init__(self, message, status=400):
+        self.status = status
+        super().__init__(message)
+
+
+def field(data, key, limit=80):
+    value = data.get(key)
+    if not isinstance(value, str) or not 1 <= len(value.strip()) <= limit:
+        raise Problem(f"请填写有效内容（1 至 {limit} 字）")
+    return value.strip()
+
+
+def number(value, low, high):
+    if type(value) is not int or not low <= value <= high:
+        raise Problem("数值超出范围")
+    return value
+
+
+def video(data):
+    if not isinstance(data, dict) or not re.fullmatch(r"BV[a-zA-Z0-9]{10}", str(data.get("bv"))):
+        raise Problem("请提供有效的 BV 号")
+    return dict(bv=data["bv"], p=number(data.get("p", 1), 1, 9999))
+
+
+def track(data):
+    song = dict(**video(data), title=field(data, "title", 150))
+    if data.get("alt"):
+        song["alt"] = video(data["alt"])
+        if song["alt"] == video(data):
+            raise Problem("原唱与伴奏请选择不同的视频或分 P")
+    return song
+
+
+def new_room(name, code):
+    return dict(code=code, name=name, current=None, queue=[], history=[],
+                version=1, volume=75, playing=False, backing=False, restart=0, seek=0)
+
+
+def advance(room):
+    if room["current"]:
+        room["history"] = [room["current"], *room["history"][:49]]
+    room["current"] = room["queue"].pop(0) if room["queue"] else None
+    room.update(playing=bool(room["current"]), backing=False, restart=0, seek=0)
+
+
+def change(room, user, data):
+    action = data.get("action")
+    current = room["current"]
+    queue = room["queue"]
+    if action == "add":
+        song = track(data)
+        if len(queue) >= 100 or sum(s["by"] == user for s in queue) >= 10:
+            raise Problem("待唱已满，请唱几首后再点")
+        if any(video(s) == video(song) for s in queue + ([current] if current else [])):
+            raise Problem("这首歌已在歌单里")
+        queue.append(dict(**song, by=user, id=secrets.token_hex(8), at=int(time.time())))
+        if not current:
+            advance(room)
+    elif action in ("remove", "top", "up", "down"):
+        i = next((i for i, s in enumerate(queue) if s["id"] == data.get("id")), None)
+        if i is None:
+            raise Problem("待唱列表已变化", 409)
+        song = queue.pop(i)
+        if action != "remove":
+            queue.insert({"top": 0, "up": max(0, i-1), "down": i+1}[action], song)
+    elif action == "volume":
+        room["volume"] = number(data.get("value"), 0, 100)
+    else:
+        if not current or data.get("id") != current["id"]:
+            raise Problem("正在播放的歌曲已变化", 409)
+        if action in ("skip", "ended"):
+            if action == "ended" and data.get("revision") != [room["restart"], room["backing"]]:
+                raise Problem("播放版本已变化", 409)
+            advance(room)
+        elif action in ("pause", "play"):
+            room["playing"] = action == "play"
+        elif action == "replay":
+            room.update(restart=room["restart"]+1, playing=True, seek=0)
+        elif action in ("forward", "rewind"):
+            room["seek"] = room.get("seek", 0) + (10 if action == "forward" else -10)
+        elif action == "backing" and current.get("alt"):
+            room.update(backing=not room["backing"], playing=True, seek=0)
+        else:
+            raise Problem("此操作不可用")
+    room["version"] += 1

@@ -1,7 +1,9 @@
 """Windows 上构建本机安装包和签名 APK；不更改全局开发环境。"""
 import argparse
 import hashlib
+import json
 import os
+import re
 from pathlib import Path
 import secrets
 import shutil
@@ -15,6 +17,12 @@ WORK = ROOT / ".build"
 VERSION = (ROOT / "VERSION").read_text().strip()
 SDK_VERSION = "1.0.3650.58"
 SDK_HASH = "911a472128c82ac8baa0c486c23342cc9dd6e7dc50d754e676726642ca065c60"
+ASSETS = ("index.html", "style.css", "icon.png", "app.js", "cloud.js")
+CONFIG = json.loads((ROOT / "cloud.json").read_text())
+ENDPOINT = CONFIG["endpoint"]
+PIN = CONFIG["certificate_sha256"].upper()
+if not re.fullmatch(r"https://[a-zA-Z0-9.-]+(:[0-9]+)?/ktv/api/", ENDPOINT) or not re.fullmatch("[A-F0-9]{64}", PIN):
+    raise ValueError("请检查 cloud.json 的地址及证书指纹")
 
 
 def run(*args):
@@ -32,30 +40,40 @@ def windows(iscc):
     if not sdk.is_dir():
         with ZipFile(package) as z:
             z.extractall(sdk)
-    stage = WORK / "desktop"
+    stage = WORK / ("desktop-"+VERSION)
     stage.mkdir(exist_ok=True)
+    (stage/"web").mkdir(exist_ok=True)
+    for name in ASSETS:
+        shutil.copyfile(ROOT/"web"/name, stage/"web"/name)
     for path in [sdk/"lib/net462/Microsoft.Web.WebView2.Core.dll",
                  sdk/"lib/net462/Microsoft.Web.WebView2.WinForms.dll",
                  sdk/"runtimes/win-x64/native/WebView2Loader.dll", sdk/"LICENSE.txt",
                  sdk/"NOTICE.txt", ROOT/"windows/Player.js"]:
         shutil.copyfile(path, stage/path.name)
     (WORK/"version.cs").write_text(f'[assembly:System.Reflection.AssemblyVersion("{VERSION}.0")]')
+    (WORK/"CloudConfig.cs").write_text(
+        f'static class CloudConfig {{ public const string Endpoint="{ENDPOINT}", Pin="{PIN}"; }}')
     run(Path(os.environ["WINDIR"])/"Microsoft.NET/Framework64/v4.0.30319/csc.exe",
         "/nologo", "/target:winexe", "/platform:x64", "/codepage:65001", "/optimize+",
-        "/reference:System.Windows.Forms.dll", "/reference:System.Drawing.dll",
+        "/reference:System.Windows.Forms.dll", "/reference:System.Drawing.dll", "/win32icon:windows/SingRoom.ico",
         *[f"/reference:{p}" for p in stage.glob("Microsoft.*.dll")],
-        f"/out:{stage/'SingRoom.exe'}", ROOT/"windows/Program.cs", WORK/"version.cs")
+        f"/out:{stage/'SingRoom.exe'}", ROOT/"windows/Program.cs", ROOT/"windows/Cloud.cs",
+        WORK/"version.cs", WORK/"CloudConfig.cs")
     run(iscc, "/Qp", f"/DVersion={VERSION}", ROOT/"windows/setup.iss")
 
 
 def android(jdk, tools, platform):
     java = jdk / "bin/java.exe"
     build = WORK / "mobile"
-    classes, dex = build/"classes", build/"dex"
+    classes, dex = build/("classes-"+VERSION), build/"dex"
     classes.mkdir(exist_ok=True, parents=True)
     dex.mkdir(exist_ok=True)
+    (build/"CloudConfig.java").write_text(
+        'package io.github.skdyoc.singroom; final class CloudConfig { '
+        f'static final String ENDPOINT="{ENDPOINT}", PIN="{PIN}"; }}')
     run(jdk/"bin/javac.exe", "--release", "8", "-encoding", "UTF-8",
-        "-classpath", platform, "-d", classes, "android/MainActivity.java")
+        "-classpath", platform, "-d", classes, "android/MainActivity.java",
+        "android/Cloud.java", build/"CloudConfig.java")
     run(java, "-cp", tools/"lib/d8.jar", "com.android.tools.r8.D8", "--release",
         "--lib", platform, "--min-api", 26, "--output", dex, *classes.rglob("*.class"))
     major, minor, patch = map(int, VERSION.split("."))
@@ -68,6 +86,8 @@ def android(jdk, tools, platform):
         "-F", apk.relative_to(ROOT))
     with ZipFile(apk, "a") as z:
         z.write(dex/"classes.dex", "classes.dex")
+        for name in ASSETS:
+            z.write(ROOT/"web"/name, "assets/"+name)
     aligned = build/"aligned.apk"
     run(tools/"zipalign.exe", "-f", "4", apk.relative_to(ROOT), aligned.relative_to(ROOT))
     folder = Path(os.environ["LOCALAPPDATA"])/"SingRoomSigning"

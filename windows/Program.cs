@@ -12,7 +12,6 @@ class SingRoom : Form {
     readonly string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SingRoom");
     Uri site;
     readonly bool verify;
-    string SettingsFile { get { return Path.Combine(folder, "address.txt"); } }
 
     [STAThread]
     static void Main(string[] args) {
@@ -32,6 +31,7 @@ class SingRoom : Form {
         }
         Directory.CreateDirectory(folder);
         Text = "同唱 SingRoom " + Application.ProductVersion;
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor = Color.FromArgb(21,21,25);
         ForeColor = Color.White;
         Font = new Font("Microsoft YaHei UI",10);
@@ -43,7 +43,9 @@ class SingRoom : Form {
         bar.Padding = new Padding(14,10,14,6);
         var label = new Label { Dock=DockStyle.Left,Text="服务地址",Width=84,TextAlign=ContentAlignment.MiddleCenter };
         address.Dock=DockStyle.Fill;
-        address.Text=verify ? args[1] : args.Length == 1 ? args[0] : File.Exists(SettingsFile) ? File.ReadAllText(SettingsFile) : "http://127.0.0.1:18786/ktv/";
+        bool direct = verify ? args[1]=="cloud" : args.Length==0;
+        address.Text=direct ? Cloud.Page : verify ? args[1] : args[0];
+        bar.Visible=!direct;
         var go = new Button { Dock=DockStyle.Right,Text="连接",Width=95,FlatStyle=FlatStyle.Flat };
         go.Click += delegate { OpenSite(); };
         AcceptButton=go;
@@ -60,7 +62,8 @@ class SingRoom : Form {
                 await view.EnsureCoreWebView2Async(env);
                 var core = view.CoreWebView2;
                 core.Settings.IsPasswordAutosaveEnabled = false;
-                core.Settings.IsWebMessageEnabled = false;
+                core.Settings.IsWebMessageEnabled = direct;
+                if (direct) new Cloud().Attach(core);
                 core.Settings.AreHostObjectsAllowed = false;
                 core.NavigationStarting += (s,e) => {
                     Uri target;
@@ -75,7 +78,7 @@ class SingRoom : Form {
                 };
                 core.ContainsFullScreenElementChanged += delegate {
                     bool full=core.ContainsFullScreenElement;
-                    bar.Visible=!full;
+                    bar.Visible=!full && !direct;
                     FormBorderStyle=full ? FormBorderStyle.None : FormBorderStyle.Sizable;
                     WindowState=full ? FormWindowState.Maximized : FormWindowState.Normal;
                 };
@@ -109,7 +112,6 @@ class SingRoom : Form {
         if (view.CoreWebView2==null) return;
         site=url.AbsolutePath=="/" ? new Uri(url,"/ktv/") : url;
         address.Text=site.AbsoluteUri;
-        if (!verify) File.WriteAllText(SettingsFile,address.Text);
         view.CoreWebView2.Navigate(address.Text);
     }
 }

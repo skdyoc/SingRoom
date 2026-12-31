@@ -14,7 +14,7 @@ function toast(msg) {
   timer = setTimeout(() => box.hidden = true, 3400);
 }
 async function api(op, data = {}, signal) {
-  const r = await fetch("api/"+op, {method:"POST", headers:{"Content-Type":"application/json","X-SingRoom":"1"},
+  const r = cloud ? await cloud.request(op,data,signal) : await fetch("api/"+op, {method:"POST", headers:{"Content-Type":"application/json","X-SingRoom":"1"},
     body:JSON.stringify(data), signal});
   if (r.status === 401) { poll?.abort(); auth(); }
   const result = await r.json();
@@ -37,7 +37,7 @@ function error(e) {
 function auth(register=false) {
   modal.close();
   user = room = null;
-  $("#account").textContent = "私人点歌台";
+  $("#account").textContent = cloud ? "云端点歌台" : "私人点歌台";
   main.innerHTML = `<div class="welcome"><section class="hero">
     <div class="eyebrow">SINGROOM　/　KTV</div>
     <h1>今晚，<br>一起唱。</h1><p>手机点歌，大屏开唱。<br>把喜欢的 B 站视频排进同一张歌单。</p><div class="vinyl"></div>
@@ -107,7 +107,7 @@ async function change(action, data={}) {
 function controller() {
   screenMode = false;
   main.innerHTML = `<section class="line roomtop"><div class="row"><h2>${esc(room.name)}</h2><small>#${room.code}</small></div>
-    <div class="row">${button("邀请","invite")}${button("大屏模式","screen","primary")}${button("大厅","home","flat")}</div></section>
+    <div class="row">${button("邀请","invite")}${cloud?.mobile ? "" : button("大屏模式","screen","primary")}${button("大厅","home","flat")}</div></section>
     <div class="room"><div class="stack"><section id="playing" class="playing"></section>
     <section class="card queue" id="queue"></section></div>
     <section class="library card"><nav id="tabs"></nav><div id="list"></div></section></div>`;
@@ -177,6 +177,14 @@ async function addSong(song,save=false) {
 }
 
 function qr() {
+  if (cloud) {
+    const code = room.code;
+    api("invite", {code}).then(({svg}) => {
+      for (const image of document.querySelectorAll('img[data-room="'+code+'"]'))
+        image.src = "data:image/svg+xml;base64,"+svg;
+    }).catch(error);
+    return `<img class="qr" data-room="${code}" alt="用同唱 App 加入房间">`;
+  }
   return `<img class="qr" src="qr/${room.code}" alt="扫码加入房间">`;
 }
 function screen() {
@@ -228,7 +236,8 @@ async function click(action,id) {
     case "back": if (document.fullscreenElement) await document.exitFullscreen(); return controller();
     case "fullscreen": return document.fullscreenElement ? document.exitFullscreen() : $("#screen").requestFullscreen();
     case "close": return modal.close();
-    case "invite": return popup("邀请朋友",`${qr()}<h2 class="center">房间号　${room.code}</h2><input readonly value="${esc(location.href)}" aria-label="房间链接"><p class="muted">扫码后登录即可加入，新账号需另填注册邀请码。</p>`);
+    case "invite": return popup("邀请朋友",`${qr()}<h2 class="center">房间号　${room.code}</h2>${cloud ? '<p>打开同唱 App，登录后输入房间号。手机流量和 Wi-Fi 均可。</p>' : `<input readonly value="${esc(location.href)}" aria-label="房间链接">`}<p class="muted">新账号需另填注册邀请码。</p>`);
+    case "retry": return location.reload();
     case "favorites": favorites = (await api("favorites")).songs; tab=action; return library();
     case "search": case "history": tab=action; return library();
     case "manual": return manual($("#search input").value);
@@ -290,4 +299,6 @@ document.addEventListener("submit", async e=>{
 document.addEventListener("change",e=>{
   if (e.target.id==="volume") change("volume",{value:Number(e.target.value)}).catch(error);
 });
-home(true).catch(error);
+home(true).catch(e => {
+  main.innerHTML = `<section class="card stack"><h2>点歌台暂时无法连接</h2><p>${esc(e.message)}</p>${button("重新连接","retry","primary")}</section>`;
+});

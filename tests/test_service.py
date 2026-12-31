@@ -1,4 +1,5 @@
 import asyncio
+import base64
 from contextlib import AsyncExitStack
 
 from aiohttp import CookieJar
@@ -49,6 +50,8 @@ def test_party(tmp_path):
             await call(b, "join", code=code)
             qr = await a.get("/ktv/qr/"+code)
             assert qr.status == 200 and "<svg" in await qr.text()
+            invite_qr = await call(b, "invite", code=code)
+            assert b"<svg" in base64.b64decode(invite_qr["svg"])
 
             async def act(user, action, status=200, **data):
                 body = await call(user, "change", status, code=code, action=action, **data)

@@ -1,6 +1,7 @@
 """同唱。每个实例使用单个事件循环，SQLite 操作期间不跨越 await。"""
 import argparse
 import asyncio
+import base64
 import hashlib
 import hmac
 import json
@@ -76,7 +77,10 @@ class Service:
         return row[0] if row else None
 
     async def auth(self, request, data, register):
-        self.limit(("auth", request.remote), 45)
+        source = request.remote
+        if self.secure and source == "127.0.0.1":
+            source = request.headers.get("X-Real-IP", source)
+        self.limit(("auth", source), 45)
         name = field(data, "name", 20)
         password = data.get("password")
         if not re.fullmatch(r"[\w-]{2,20}", name) or not isinstance(password, str) or not 8 <= len(password) <= 128:
@@ -174,6 +178,10 @@ class Service:
             return reply(room=room)
         if not self.db.execute("SELECT 1 FROM visits WHERE name=? AND code=?", (user, code)).fetchone():
             raise Problem("请先加入房间", 403)
+        if op == "invite":
+            self.limit(("invite", user), 30)
+            img = qrcode.make("singroom://join/"+code, image_factory=qrcode.image.svg.SvgPathImage, border=3)
+            return reply(svg=base64.b64encode(img.to_string()).decode("ascii"))
         if op == "watch":
             room = self.load(code)
             if data.get("version") == room["version"]:
@@ -239,7 +247,7 @@ def create_app(folder, secure=False):
 
     app.on_cleanup.append(close)
     app.router.add_get(PATH, static)
-    app.router.add_get(PATH+r"{file:app\.js|style\.css|icon\.svg}", static)
+    app.router.add_get(PATH+r"{file:app\.js|cloud\.js|style\.css|icon\.png|icon\.svg}", static)
     app.router.add_get(PATH+"healthz", health)
     app.router.add_get(PATH+"qr/{code}", service.qr)
     app.router.add_post(PATH+"api/{op}", service.api)

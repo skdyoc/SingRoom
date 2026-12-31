@@ -24,7 +24,8 @@ def smoke():
                     time.sleep(0.1)
             else:
                 raise RuntimeError("测试服务器启动超时")
-            run([str(Path(".build/desktop/SingRoom.exe").resolve()), "--selftest", url],
+            version = Path("VERSION").read_text().strip()
+            run([str(Path(f".build/desktop-{version}/SingRoom.exe").resolve()), "--selftest", url],
                 timeout=40, check=True)
             print("WebView2 login page OK")
         finally:

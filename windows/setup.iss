@@ -1,4 +1,5 @@
 [Setup]
+SetupIconFile=SingRoom.ico
 AppId=SingRoom
 AppName=SingRoom
 AppVersion={#Version}
@@ -13,9 +14,9 @@ SolidCompression=yes
 UninstallDisplayIcon={app}\SingRoom.exe
 WizardStyle=modern
 [Files]
-Source: "..\.build\desktop\*"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\.build\desktop-{#Version}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 [Icons]
-Name: "{group}\SingRoom"; Filename: "{app}\SingRoom.exe"
-Name: "{autodesktop}\SingRoom"; Filename: "{app}\SingRoom.exe"
+Name: "{group}\SingRoom"; Filename: "{app}\SingRoom.exe"; IconFilename: "{app}\SingRoom.exe"
+Name: "{autodesktop}\SingRoom"; Filename: "{app}\SingRoom.exe"; IconFilename: "{app}\SingRoom.exe"
 [Run]
 Filename: "{app}\SingRoom.exe"; Description: "Open SingRoom"; Flags: nowait postinstall skipifsilent

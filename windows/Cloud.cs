@@ -17,7 +17,8 @@ sealed class Cloud {
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
     }
 
-    public void Attach(CoreWebView2 core) {
+    public void Attach(CoreWebView2 core, Action close) {
+        var updates = new Updates();
         core.SetVirtualHostNameToFolderMapping(Host, Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"web"),
             CoreWebView2HostResourceAccessKind.Deny);
         core.WebMessageReceived += async (sender,e) => {
@@ -27,10 +28,16 @@ sealed class Cloud {
             string[] parts = message.Split(new char[]{'|'},3);
             if (parts.Length!=3 || !Regex.IsMatch(parts[0],@"\A[0-9]{1,12}\z") ||
                 !Regex.IsMatch(parts[1],@"\A[a-z]{1,20}\z") || parts[2].Length>8192) return;
-            var reply = await System.Threading.Tasks.Task.Run(() => Send(parts[1],parts[2]));
-            try {
-                if (IsLocal(core.Source)) core.PostWebMessageAsString(parts[0]+"|"+reply);
-            } catch (InvalidOperationException) { /* 窗口已关闭。 */ }
+            Action<string> respond = reply => {
+                try {
+                    if (IsLocal(core.Source)) core.PostWebMessageAsString(parts[0]+"|"+reply);
+                } catch (InvalidOperationException) { /* 窗口已关闭。 */ }
+            };
+            if (parts[1]=="updatecheck" || parts[1]=="updateinstall") {
+                await updates.Handle(parts[1], parts[2], respond, close);
+            } else {
+                respond(await System.Threading.Tasks.Task.Run(() => Send(parts[1],parts[2])));
+            }
         };
     }
 
@@ -39,17 +46,12 @@ sealed class Cloud {
         return Uri.TryCreate(source, UriKind.Absolute, out uri) && uri.GetLeftPart(UriPartial.Path)==Page;
     }
 
-    string Send(string op, string data) {
-        try {
-            var request = (HttpWebRequest)WebRequest.Create(CloudConfig.Endpoint+op);
-            request.Method = "POST";
-            request.ContentType = "application/json";
-            request.Headers["X-SingRoom"] = "1";
+    public static HttpWebRequest Request(Uri endpoint) {
+            var request = (HttpWebRequest)WebRequest.Create(endpoint);
             request.Timeout = request.ReadWriteTimeout = 32000;
             request.AllowAutoRedirect = false;
             request.ServicePoint.ConnectionLimit = 12;
             request.ServicePoint.Expect100Continue = false;
-            request.CookieContainer = cookies;
             request.Proxy = null;
             // 固定的公网 IP 与证书指纹成对使用，同时要求系统信任链验证成功。
             request.ServerCertificateValidationCallback = (sender, cert, chain, errors) => {
@@ -59,6 +61,16 @@ sealed class Cloud {
                     return actual == CloudConfig.Pin;
                 }
             };
+            return request;
+    }
+
+    string Send(string op, string data) {
+        try {
+            var request = Request(new Uri(CloudConfig.Endpoint+op));
+            request.Method = "POST";
+            request.ContentType = "application/json";
+            request.Headers["X-SingRoom"] = "1";
+            request.CookieContainer = cookies;
             var bytes = Encoding.UTF8.GetBytes(data);
             request.ContentLength = bytes.Length;
             using (var output = request.GetRequestStream()) output.Write(bytes,0,bytes.Length);

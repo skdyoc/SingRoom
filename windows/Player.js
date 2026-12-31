@@ -2,6 +2,14 @@
   if (location.origin !== "https://player.bilibili.com" || location.pathname !== "/player.html" || parent === window) return;
   if (!document.referrer) return;
   const app = new URL(document.referrer).origin;
+  // 切歌会替换整个播放器。把播放器的全屏操作交给始终保留的同唱大屏。
+  function fullScreen() {
+    parent.postMessage("singroom-fullscreen", app);
+    return Promise.resolve();
+  }
+  for (const name of ["requestFullscreen","webkitRequestFullscreen","webkitRequestFullScreen"]) {
+    if (typeof Element.prototype[name]==="function") Element.prototype[name] = fullScreen;
+  }
   let active = null;
   let seek = null;
   window.addEventListener("message", event => {

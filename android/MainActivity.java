@@ -21,6 +21,7 @@ public final class MainActivity extends Activity {
     private static final String LOCAL = "https://app.singroom.invalid";
     private final ExecutorService tasks = Executors.newFixedThreadPool(6);
     private final Cloud cloud = new Cloud();
+    private final Updates updates = new Updates(this);
     private WebMessagePort channel;
     private WebView view;
 
@@ -51,7 +52,7 @@ public final class MainActivity extends Activity {
                 Uri url = req.getUrl();
                 String path = url.getPath();
                 if (url.toString().startsWith(LOCAL+"/") && path != null &&
-                    path.matches("/(index\\.html|app\\.js|cloud\\.js|style\\.css|icon\\.png)")) {
+                    path.matches("/(index\\.html|app\\.js|cloud\\.js|update\\.js|style\\.css|icon\\.png)")) {
                     String type = path.endsWith(".js") ? "application/javascript" :
                         path.endsWith(".css") ? "text/css" : path.endsWith(".png") ? "image/png" : "text/html";
                     try {
@@ -75,11 +76,13 @@ public final class MainActivity extends Activity {
                     @Override public void onMessage(WebMessagePort port, WebMessage request) {
                         String data=request.getData();
                         if (data==null || ports[0]!=channel) return;
+                        if (data.matches("[0-9]{1,12}\\|update(check|install)\\|.{0,100}")) {
+                            tasks.execute(() -> updates.handle(data, result -> respond(ports[0],result)));
+                            return;
+                        }
                         tasks.execute(() -> {
                             String result=cloud.send(data);
-                            runOnUiThread(() -> {
-                                if (channel==ports[0] && !result.isEmpty()) channel.postMessage(new WebMessage(result));
-                            });
+                            respond(ports[0],result);
                         });
                     }
                 });
@@ -91,6 +94,12 @@ public final class MainActivity extends Activity {
         String room = invite!=null && invite.toString().matches("singroom://join/[0-9]{6}")
             ? "?room="+invite.getLastPathSegment() : "";
         view.loadUrl(LOCAL + "/index.html" + room);
+    }
+
+    private void respond(WebMessagePort port, String result) {
+        runOnUiThread(() -> {
+            if (channel==port && !result.isEmpty()) port.postMessage(new WebMessage(result));
+        });
     }
 
     private boolean localPage(Uri url) {

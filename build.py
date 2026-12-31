@@ -17,10 +17,13 @@ WORK = ROOT / ".build"
 VERSION = (ROOT / "VERSION").read_text().strip()
 SDK_VERSION = "1.0.3650.58"
 SDK_HASH = "911a472128c82ac8baa0c486c23342cc9dd6e7dc50d754e676726642ca065c60"
-ASSETS = ("index.html", "style.css", "icon.png", "app.js", "cloud.js")
+ASSETS = ("index.html", "style.css", "icon.png", "app.js", "cloud.js", "update.js")
 CONFIG = json.loads((ROOT / "cloud.json").read_text())
 ENDPOINT = CONFIG["endpoint"]
 PIN = CONFIG["certificate_sha256"].upper()
+UPDATE_KEY = (ROOT / "update-key.txt").read_text().strip()
+if not re.fullmatch(r"[A-Za-z0-9+/]{512}", UPDATE_KEY):
+    raise ValueError("更新公钥无效")
 if not re.fullmatch(r"https://[a-zA-Z0-9.-]+(:[0-9]+)?/ktv/api/", ENDPOINT) or not re.fullmatch("[A-F0-9]{64}", PIN):
     raise ValueError("请检查 cloud.json 的地址及证书指纹")
 
@@ -52,13 +55,15 @@ def windows(iscc):
         shutil.copyfile(path, stage/path.name)
     (WORK/"version.cs").write_text(f'[assembly:System.Reflection.AssemblyVersion("{VERSION}.0")]')
     (WORK/"CloudConfig.cs").write_text(
-        f'static class CloudConfig {{ public const string Endpoint="{ENDPOINT}", Pin="{PIN}"; }}')
+        f'static class CloudConfig {{ public const string Endpoint="{ENDPOINT}", Pin="{PIN}", '
+        f'Version="{VERSION}", UpdateKey="{UPDATE_KEY}"; }}')
     run(Path(os.environ["WINDIR"])/"Microsoft.NET/Framework64/v4.0.30319/csc.exe",
         "/nologo", "/target:winexe", "/platform:x64", "/codepage:65001", "/optimize+",
-        "/reference:System.Windows.Forms.dll", "/reference:System.Drawing.dll", "/win32icon:windows/SingRoom.ico",
+        "/reference:System.Windows.Forms.dll", "/reference:System.Drawing.dll", "/reference:System.Web.Extensions.dll",
+        "/win32icon:windows/SingRoom.ico",
         *[f"/reference:{p}" for p in stage.glob("Microsoft.*.dll")],
         f"/out:{stage/'SingRoom.exe'}", ROOT/"windows/Program.cs", ROOT/"windows/Cloud.cs",
-        WORK/"version.cs", WORK/"CloudConfig.cs")
+        ROOT/"windows/Updates.cs", WORK/"version.cs", WORK/"CloudConfig.cs")
     run(iscc, "/Qp", f"/DVersion={VERSION}", ROOT/"windows/setup.iss")
 
 
@@ -70,10 +75,11 @@ def android(jdk, tools, platform):
     dex.mkdir(exist_ok=True)
     (build/"CloudConfig.java").write_text(
         'package io.github.skdyoc.singroom; final class CloudConfig { '
-        f'static final String ENDPOINT="{ENDPOINT}", PIN="{PIN}"; }}')
+        f'static final String ENDPOINT="{ENDPOINT}", PIN="{PIN}", '
+        f'VERSION="{VERSION}", UPDATE_KEY="{UPDATE_KEY}"; }}')
     run(jdk/"bin/javac.exe", "--release", "8", "-encoding", "UTF-8",
         "-classpath", platform, "-d", classes, "android/MainActivity.java",
-        "android/Cloud.java", build/"CloudConfig.java")
+        "android/Cloud.java", "android/Updates.java", "android/UpdateProvider.java", build/"CloudConfig.java")
     run(java, "-cp", tools/"lib/d8.jar", "com.android.tools.r8.D8", "--release",
         "--lib", platform, "--min-api", 26, "--output", dex, *classes.rglob("*.class"))
     major, minor, patch = map(int, VERSION.split("."))

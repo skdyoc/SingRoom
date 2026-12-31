@@ -217,12 +217,20 @@ function drawScreen() {
   }
   sendControl();
 }
+function toggleFullscreen() {
+  return document.fullscreenElement ? document.exitFullscreen() : $("#screen").requestFullscreen();
+}
+document.addEventListener("fullscreenchange", () => {
+  const button = $('#screen [data-action="fullscreen"]');
+  if (button) button.textContent = document.fullscreenElement ? "退出全屏" : "全屏";
+});
 window.addEventListener("message", e => {
   if (!screenMode || !room?.current || e.origin!=="https://player.bilibili.com" || e.source!==$("#frame")?.contentWindow) return;
   if (e.data==="singroom-ready") {
     $("#hint").textContent = "大屏已连接 · 播放结束后自动切歌";
     sendControl();
   }
+  if (e.data==="singroom-fullscreen") toggleFullscreen().catch(error);
   if (e.data==="singroom-ended") change("ended",{id:room.current.id,revision:[room.restart,room.backing]}).catch(error);
 });
 async function click(action,id) {
@@ -234,7 +242,7 @@ async function click(action,id) {
     case "join": return join(id);
     case "screen": return screen();
     case "back": if (document.fullscreenElement) await document.exitFullscreen(); return controller();
-    case "fullscreen": return document.fullscreenElement ? document.exitFullscreen() : $("#screen").requestFullscreen();
+    case "fullscreen": return toggleFullscreen();
     case "close": return modal.close();
     case "invite": return popup("邀请朋友",`${qr()}<h2 class="center">房间号　${room.code}</h2>${cloud ? '<p>打开同唱 App，登录后输入房间号。手机流量和 Wi-Fi 均可。</p>' : `<input readonly value="${esc(location.href)}" aria-label="房间链接">`}<p class="muted">新账号需另填注册邀请码。</p>`);
     case "retry": return location.reload();

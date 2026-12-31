@@ -28,6 +28,26 @@ final class Cloud {
         }
     }
 
+    static HttpsURLConnection open(URL endpoint) throws IOException {
+        HttpsURLConnection conn = (HttpsURLConnection) endpoint.openConnection();
+        conn.setHostnameVerifier((host, session) -> {
+            try {
+                return endpoint.getHost().equals(host) && pinned(session.getPeerCertificates()[0]);
+            } catch (IOException invalid) {
+                return false;
+            }
+        });
+        conn.setInstanceFollowRedirects(false);
+        conn.setConnectTimeout(6000);
+        conn.setReadTimeout(29000);
+        return conn;
+    }
+
+    static void connect(HttpsURLConnection conn) throws IOException {
+        conn.connect();
+        if (!pinned(conn.getServerCertificates()[0])) throw new IOException("证书已变更");
+    }
+
     String send(String message) {
         String[] parts = message.split("\\|", 3);
         if (parts.length != 3 || !parts[0].matches("[0-9]{1,12}") ||
@@ -36,17 +56,7 @@ final class Cloud {
         HttpsURLConnection conn = null;
         try {
             URL endpoint = new URL(CloudConfig.ENDPOINT + parts[1]);
-            conn = (HttpsURLConnection) endpoint.openConnection();
-            conn.setHostnameVerifier((host, session) -> {
-                try {
-                    return endpoint.getHost().equals(host) && pinned(session.getPeerCertificates()[0]);
-                } catch (IOException invalid) {
-                    return false;
-                }
-            });
-            conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(6000);
-            conn.setReadTimeout(29000);
+            conn = open(endpoint);
             conn.setDoOutput(true);
             conn.setRequestMethod("POST");
             conn.setRequestProperty("Content-Type","application/json");
@@ -54,8 +64,7 @@ final class Cloud {
             if (!cookie.isEmpty()) conn.setRequestProperty("Cookie", cookie);
             byte[] data = parts[2].getBytes(StandardCharsets.UTF_8);
             conn.setFixedLengthStreamingMode(data.length);
-            conn.connect();
-            if (!pinned(conn.getServerCertificates()[0])) throw new IOException("证书已变更");
+            connect(conn);
             try (OutputStream out=conn.getOutputStream()) { out.write(data); }
             int code = conn.getResponseCode();
             String header = conn.getHeaderField("Set-Cookie");

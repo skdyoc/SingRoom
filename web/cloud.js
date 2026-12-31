@@ -16,6 +16,7 @@ const cloud = (() => {
       if (!request || i < 1 || j < 0) return;
       const status = Number(event.data.slice(i+1, j));
       const result = event.data.slice(j+1);
+      if (status === 102) { request.progress?.(Number(result)); return; }
       request.done(new Response(result, {status}));
     }
     if (desktop) {
@@ -38,10 +39,11 @@ const cloud = (() => {
       });
     }
   });
-  function request(op, data, signal) {
+  function request(op, data, signal, progress) {
     return new Promise((resolve,reject) => {
       const id = ++serial;
-      const timeout = setTimeout(() => finish(reject, Error("连接超时，请检查网络后重试")), 38000);
+      const timeout = setTimeout(() => finish(reject, Error("连接超时，请检查网络后重试")),
+        op==="updateinstall" ? 180000 : 38000);
       const cancel = () => finish(reject, new DOMException("已取消","AbortError"));
       function finish(fn, value) {
         signal?.removeEventListener("abort", cancel);
@@ -52,6 +54,7 @@ const cloud = (() => {
       if (signal?.aborted) return cancel();
       signal?.addEventListener("abort", cancel, {once:true});
       const request = {
+        progress,
         done:r => finish(resolve,r),
         disconnected:() => finish(reject,Error("连接已重建，请核对房间状态后重试")),
         sent:false

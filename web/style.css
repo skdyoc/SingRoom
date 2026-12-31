@@ -6,6 +6,15 @@ header,main{width:min(1130px,93%);margin:auto}
 header,.row,.line,.brand,#account,.song,.actions,nav{display:flex;align-items:center;gap:10px}
 header,.line{justify-content:space-between}
 header{height:84px}
+#checkUpdate{margin-left:auto;min-width:38px}
+#checkUpdate.available{color:var(--lime)}
+#newVersion{display:flex;align-items:center;gap:8px;width:min(1130px,93%);margin:0 auto 12px;padding:8px 12px;background:#292c21;border-radius:15px}
+#newVersion span{flex:1;font-weight:600}
+body:has(#screen) #newVersion{display:none}
+#updates progress{width:100%;accent-color:var(--lime)}
+#updateState{font-size:19px;font-weight:700;color:var(--lime)}
+#updateNotes{white-space:pre-wrap;overflow-wrap:anywhere}
+#updates :is(p,small):empty{display:none}
 button,input,select,a{font:inherit;color:inherit}
 button,a{cursor:pointer;touch-action:manipulation;text-decoration:none}
 button,a.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:#34343d;border:0;border-radius:13px;padding:10px 16px;font-size:14px;font-weight:600;white-space:nowrap;min-height:42px;transition:.15s}
@@ -85,8 +94,8 @@ dialog::backdrop{background:#08080aba;backdrop-filter:blur(6px)}
 .stage aside{align-content:center}
 #frame{border:0;width:100%;height:100%;min-height:52vh;background:#050507;border-radius:16px}
 body:has(#screen) header{display:none}
-#screen:fullscreen{padding:0;display:block}
-#screen:fullscreen .stage,#screen:fullscreen iframe{height:100%;display:block;border-radius:0}
+#screen:fullscreen{padding:0;display:block;height:100%;background:#000}
+#screen:fullscreen :is(.stage,#media,iframe,.hero){width:100%;height:100%;display:block;border-radius:0}
 #screen:fullscreen aside,#screen:fullscreen>.line{display:none}
 #screen:fullscreen:hover>.line{display:flex;position:fixed;top:0;left:0;right:0;padding:10px 20px;background:#17171cec;z-index:10}
 #screen:fullscreen>.line:not(:hover){opacity:0}
@@ -126,6 +135,10 @@ body:has(#screen) header{display:none}
   #screen{padding:10px}
 }
 @media(max-width:450px){
+  header{gap:4px}
+  #checkUpdate span{display:none}
+  #account{min-width:0}
+  #newVersion{font-size:13px;gap:4px}
   .roomtop{flex-wrap:wrap}
   #screen .line{flex-wrap:wrap}
   .roomtop>.row{gap:5px}

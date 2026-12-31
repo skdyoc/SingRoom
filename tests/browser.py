@@ -31,6 +31,7 @@ def run():
                 page.add_init_script(path="windows/Player.js")
                 page.route("https://player.bilibili.com/**", lambda route: route.fulfill(
                     content_type="text/html; charset=utf-8", body="""<body>静默测试页面<video></video>
+                    <button id="videoFull" onclick="document.querySelector('video').requestFullscreen()">全屏</button>
                     <script>
                     const testVideo=document.querySelector("video");
                     testVideo.play=()=>{window.started=true;return Promise.resolve()};
@@ -50,7 +51,7 @@ def run():
             mobile.locator("#join input").fill(code)
             mobile.locator("#join button").click()
             pc.locator('[data-action="screen"]').click()
-            for i in (1, 2):
+            for i in (1, 2, 3, 4):
                 mobile.locator('[data-action="manual"]').click()
                 mobile.locator('[name="title"]').fill("测试视频 "+str(i))
                 mobile.locator('[name="bv"]').fill("BV000000000"+str(i))
@@ -73,8 +74,28 @@ def run():
             player.wait_for_function("() => testVideo.currentTime === 10")
             pc.locator('[data-action="rewind"]').click()
             player.wait_for_function("() => testVideo.currentTime === 0")
+            # 从播放器自己的全屏按钮进入，自动播放下一首后仍由外层大屏保持全屏。
+            player.click("#videoFull")
+            expect(pc.locator("#screen:fullscreen")).to_have_count(1)
             player.evaluate("testVideo.dispatchEvent(new Event('ended'))")
             expect(mobile.locator("#playing")).to_contain_text("测试视频 2")
+            expect(pc.locator("#now h3")).to_contain_text("测试视频 2")
+            assert pc.evaluate("document.fullscreenElement?.id === 'screen'")
+            assert pc.evaluate("document.querySelector('#frame').clientHeight === innerHeight")
+            pc.mouse.move(500, 10)
+            pc.locator('[data-action="fullscreen"]').click()
+            expect(pc.locator(":fullscreen")).to_have_count(0)
+            pc.locator('[data-action="fullscreen"]').click()
+            expect(pc.locator("#screen:fullscreen")).to_have_count(1)
+            mobile.locator('[data-action="skip"]').click()
+            expect(pc.locator("#now h3")).to_contain_text("测试视频 3")
+            assert pc.evaluate("document.fullscreenElement?.id === 'screen'")
+            pc.bring_to_front()
+            pc.mouse.move(550, 10)
+            pc.locator('#desk [data-action="skip"]').click()
+            expect(pc.locator("#now h3")).to_contain_text("测试视频 4")
+            assert pc.evaluate("document.fullscreenElement?.id === 'screen'")
+            pc.evaluate("document.exitFullscreen()")
             mobile.locator('[data-action="invite"]').click()
             mobile.locator(".qr").wait_for()
             mobile.locator(".qr").evaluate("img => img.decode()")

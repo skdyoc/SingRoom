@@ -247,7 +247,7 @@ def create_app(folder, secure=False):
 
     app.on_cleanup.append(close)
     app.router.add_get(PATH, static)
-    app.router.add_get(PATH+r"{file:app\.js|cloud\.js|style\.css|icon\.png|icon\.svg}", static)
+    app.router.add_get(PATH+r"{file:app\.js|cloud\.js|update\.js|style\.css|icon\.png|icon\.svg}", static)
     app.router.add_get(PATH+"healthz", health)
     app.router.add_get(PATH+"qr/{code}", service.qr)
     app.router.add_post(PATH+"api/{op}", service.api)

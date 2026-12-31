@@ -63,7 +63,7 @@ class SingRoom : Form {
                 var core = view.CoreWebView2;
                 core.Settings.IsPasswordAutosaveEnabled = false;
                 core.Settings.IsWebMessageEnabled = direct;
-                if (direct) new Cloud().Attach(core);
+                if (direct) new Cloud().Attach(core, Close);
                 core.Settings.AreHostObjectsAllowed = false;
                 core.NavigationStarting += (s,e) => {
                     Uri target;

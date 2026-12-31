@@ -7,7 +7,7 @@ from playwright.sync_api import expect, sync_playwright
 def test_bridge(browser, desktop, entry="link"):
     page = browser.new_page()
     page.set_default_timeout(5000)
-    assets = {"index.html","style.css","app.js","cloud.js","icon.png"}
+    assets = {"index.html","style.css","app.js","cloud.js","update.js","icon.png"}
 
     def serve(route):
         name = route.request.url.split("?")[0].split("/")[-1]
@@ -18,11 +18,20 @@ def test_bridge(browser, desktop, entry="link"):
     page.add_init_script("window.testDesktop="+json.dumps(desktop)+";"+"""
       let reply, nativePort, loggedIn = location.search !== "";
       window.operations = [];
+      window.upgrade = false;
       function receive(message) {
         const [id, op, body]=message.split("|");
         operations.push(op);
         if (op==="watch") return;
         let value=null;
+        if (op==="updatecheck") value={current:"0.3.0",latest:upgrade?"0.3.1":"0.3.0",
+          notes:"改进同步 <b>不是标签</b>",size:152348,available:upgrade};
+        if (op==="updateinstall") {
+          if (!upgrade || JSON.parse(body).version !== "0.3.1") throw Error("unexpected install");
+          reply(id+"|102|45");
+          setTimeout(() => reply(id+'|200|{"started":true}'),300);
+          return;
+        }
         if (op==="login") { loggedIn=true; value={name:"测试"}; }
         const room={name:"同唱测试",code:"987654"};
         if (op==="me") value=loggedIn ? {name:"测试",rooms:[room]} : {name:null};
@@ -77,6 +86,21 @@ def test_bridge(browser, desktop, entry="link"):
         page.wait_for_function("operations.filter(op => op === 'watch').length === 2")
         assert page.evaluate("operations.filter(op => op === 'change').length") == 1
     page.locator(".brand img").evaluate("img=>img.decode()")
+    if entry == "link":
+        page.wait_for_function("operations.includes('updatecheck')")
+        expect(page.locator("#updates")).not_to_be_visible()
+        page.click("#checkUpdate")
+        expect(page.locator("#updates")).to_contain_text("已是最新版本")
+        page.click("#dismissUpdate")
+        page.evaluate("upgrade=true")
+        page.click("#checkUpdate")
+        expect(page.locator("#updates")).to_contain_text("0.3.1")
+        expect(page.locator("#updates b")).to_have_count(0)
+        assert "updateinstall" not in page.evaluate("operations")
+        page.click("#installUpdate")
+        expect(page.locator("#updates")).to_contain_text("45%")
+        expect(page.locator("#updates")).to_contain_text("已启动")
+        assert page.evaluate("operations.filter(op => op==='updateinstall').length") == 1
     page.close()
 
 

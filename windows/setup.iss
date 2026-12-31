@@ -20,3 +20,9 @@ Name: "{group}\SingRoom"; Filename: "{app}\SingRoom.exe"; IconFilename: "{app}\S
 Name: "{autodesktop}\SingRoom"; Filename: "{app}\SingRoom.exe"; IconFilename: "{app}\SingRoom.exe"
 [Run]
 Filename: "{app}\SingRoom.exe"; Description: "Open SingRoom"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\SingRoom.exe"; Flags: nowait skipifnotsilent; Check: IsAppUpdate
+[Code]
+function IsAppUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:SINGROOMUPDATE|0}') = '1';
+end;

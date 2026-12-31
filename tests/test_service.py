@@ -35,6 +35,24 @@ async def connect(stack, folder):
     return clients
 
 
+def test_same_account_on_two_devices(tmp_path):
+    async def party():
+        async with AsyncExitStack() as stack:
+            pc, phone = await connect(stack, tmp_path)
+            account = dict(name="同唱测试", password="12345678")
+            await call(pc, "register", invite=(tmp_path / "invite.txt").read_text(), **account)
+            code = (await call(pc, "create", name="周末"))["room"]["code"]
+            await call(phone, "login", **account)
+            assert (await call(phone, "me"))["rooms"][0]["code"] == code
+            await call(phone, "join", code=code)
+            watch = asyncio.create_task(call(pc, "watch", code=code, version=1))
+            await call(phone, "change", code=code, action="add", **song(1))
+            assert (await asyncio.wait_for(watch, 2))["room"]["current"]["bv"] == song(1)["bv"]
+            await call(phone, "logout")
+            assert (await call(pc, "me"))["name"] == account["name"]
+    asyncio.run(party())
+
+
 def test_party(tmp_path):
     async def party():
         async with AsyncExitStack() as stack:

@@ -2,6 +2,7 @@ package io.github.skdyoc.singroom;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -60,9 +61,14 @@ public final class MainActivity extends Activity {
                 return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
             }
 
-            @Override public void onPageFinished(WebView w, String url) {
-                if (!localPage(Uri.parse(url))) return;
+            @Override public void onPageStarted(WebView w, String url, Bitmap favicon) {
+                // 同一文档可能多次收到加载完成通知，只有新页面才需要释放旧通道。
                 if (channel!=null) channel.close();
+                channel=null;
+            }
+
+            @Override public void onPageFinished(WebView w, String url) {
+                if (channel!=null || !localPage(Uri.parse(url))) return;
                 WebMessagePort[] ports = w.createWebMessageChannel();
                 channel = ports[0];
                 channel.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {

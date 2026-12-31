@@ -4,6 +4,7 @@ const cloud = (() => {
   if (location.origin !== "https://app.singroom.invalid") return null;
   const desktop = window.chrome?.webview;
   const waiting = new Map();
+  let channel = desktop;
   let serial = 0;
   const ready = new Promise(resolve => {
     function receive(event) {
@@ -19,13 +20,21 @@ const cloud = (() => {
     }
     if (desktop) {
       desktop.addEventListener("message", receive);
-      resolve(desktop);
+      resolve();
     } else {
       window.addEventListener("message", event => {
         if (event.data !== "singroom-init" || event.ports.length !== 1) return;
-        const port = event.ports[0];
-        port.onmessage = receive;
-        resolve(port);
+        // ready 只标记首次就绪，后续请求始终使用当前通道。
+        if (channel) {
+          channel.close();
+          // 已发送的操作可能已经生效，避免重放点歌或切歌。
+          for (const request of waiting.values()) {
+            if (request.sent) request.disconnected();
+          }
+        }
+        channel = event.ports[0];
+        channel.onmessage = receive;
+        resolve();
       });
     }
   });
@@ -42,9 +51,16 @@ const cloud = (() => {
       }
       if (signal?.aborted) return cancel();
       signal?.addEventListener("abort", cancel, {once:true});
-      waiting.set(id, {done:r => finish(resolve,r)});
-      ready.then(channel => {
-        if (waiting.has(id)) channel.postMessage(id+"|"+op+"|"+JSON.stringify(data));
+      const request = {
+        done:r => finish(resolve,r),
+        disconnected:() => finish(reject,Error("连接已重建，请核对房间状态后重试")),
+        sent:false
+      };
+      waiting.set(id, request);
+      ready.then(() => {
+        if (!waiting.has(id)) return;
+        request.sent = true;
+        channel.postMessage(id+"|"+op+"|"+JSON.stringify(data));
       }).catch(err => finish(reject,err));
     });
   }

@@ -1,6 +1,6 @@
 "use strict";
 // 更新只通过安装包内的原生通道进行，网页不提供安装入口。
-if (cloud) {
+if (cloud && !cloud.ios) {
   const button = $("#checkUpdate"), panel = $("#updates"), banner = $("#newVersion");
   const state = $("#updateState"), notes = $("#updateNotes"), hint = $("#updateHint");
   const install = $("#installUpdate"), close = $("#dismissUpdate"), progress = $("#updateProgress");

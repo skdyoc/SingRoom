@@ -5,7 +5,11 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 let user, room, tab = "search", searches = [], favorites = [], playerKey, poll, timer;
 let screenMode = false;
 const address = new URL(location.href);
-const codeInLink = address.searchParams.get("room") || "";
+const codeInLink = (cloud?.ios ? window.singroomRoom : address.searchParams.get("room")) || "";
+function roomAddress(code) {
+  // iOS 从安装包加载本地文件，不把房间号写入文件路径。
+  if (!cloud?.ios) history.replaceState(null, "", code ? "?room="+code : location.pathname);
+}
 function toast(msg) {
   const box = $("#toast");
   box.textContent = msg;
@@ -66,13 +70,13 @@ async function home(redirect=false) {
     ${res.rooms.length?'<h3>最近去过</h3>':""}<div class="columns">${res.rooms.map(r=>button(esc(r.name)+"<small>"+r.code+"　→</small>","join","folder",r.code)).join("")}</div></section>`;
   if (redirect && codeInLink) {
     try { await join(codeInLink); } catch (e) { error(e); }
-  } else history.replaceState(null, "", location.pathname);
+  } else roomAddress();
 }
 async function join(code) { enter((await api("join",{code})).room); }
 function enter(r) {
   room = r;
   tab = "search"; searches = []; favorites = [];
-  history.replaceState(null, "", "?room="+r.code);
+  roomAddress(r.code);
   controller();
   poll?.abort();
   poll = new AbortController();
@@ -237,7 +241,7 @@ async function click(action,id) {
   switch(action) {
     case "login": return auth();
     case "register": return auth(true);
-    case "logout": await api("logout"); history.replaceState(null,"",location.pathname); return home();
+    case "logout": await api("logout"); roomAddress(); return home();
     case "home": return home();
     case "join": return join(id);
     case "screen": return screen();

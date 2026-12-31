@@ -15,6 +15,20 @@ jobs:
       - run: python -m pytest -q
       - run: python tests/browser.py
       - run: python tests/native_ui.py
+      - run: python tests/ios_ui.py
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version
+      - run: python3 ios/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SingRoom-iOS-unsigned
+          path: dist/*-iOS-unsigned.ipa
+          if-no-files-found: error
+      - run: python3 ios/build.py --simulator
   windows:
     runs-on: windows-latest
     steps:

@@ -10,9 +10,12 @@ from urllib.request import urlopen
 def smoke():
     url = "http://127.0.0.1:18798/ktv/"
     with TemporaryDirectory() as folder:
-        service = Popen([sys.executable, "-m", "server.main", "--port", "18798", "--data", folder])
+        service = Popen([sys.executable, "-X", "utf8", "-m", "server.main",
+                         "--port", "18798", "--data", folder])
         try:
-            for _ in range(80):
+            for _ in range(12):
+                if service.poll() is not None:
+                    raise RuntimeError(f"测试服务提前退出，退出码 {service.returncode}")
                 try:
                     with urlopen(url + "healthz", timeout=1) as r:
                         if r.status == 200:

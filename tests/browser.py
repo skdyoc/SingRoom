@@ -77,6 +77,8 @@ def run():
             # 从播放器自己的全屏按钮进入，自动播放下一首后仍由外层大屏保持全屏。
             player.click("#videoFull")
             expect(pc.locator("#screen:fullscreen")).to_have_count(1)
+            expect(pc.locator("#screen .qr")).to_be_visible()
+            expect(pc.locator("#screen .qr")).to_have_count(1)
             player.evaluate("testVideo.dispatchEvent(new Event('ended'))")
             expect(mobile.locator("#playing")).to_contain_text("测试视频 2")
             expect(pc.locator("#now h3")).to_contain_text("测试视频 2")

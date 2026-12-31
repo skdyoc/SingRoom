@@ -17,7 +17,7 @@ sealed class Cloud {
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
     }
 
-    public void Attach(CoreWebView2 core, Action close) {
+    public void Attach(CoreWebView2 core, Action close, Stage stage) {
         var updates = new Updates();
         core.SetVirtualHostNameToFolderMapping(Host, Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"web"),
             CoreWebView2HostResourceAccessKind.Deny);
@@ -35,6 +35,8 @@ sealed class Cloud {
             };
             if (parts[1]=="updatecheck" || parts[1]=="updateinstall") {
                 await updates.Handle(parts[1], parts[2], respond, close);
+            } else if (parts[1]=="bililogin" || parts[1]=="stage" || parts[1]=="stageclose") {
+                respond(await stage.Handle(parts[1], parts[2]));
             } else {
                 respond(await System.Threading.Tasks.Task.Run(() => Send(parts[1],parts[2])));
             }

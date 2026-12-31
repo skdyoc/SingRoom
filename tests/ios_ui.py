@@ -25,7 +25,10 @@ def run():
             if (op==="watch") return new Promise(()=>{});
             if (op==="cancel") return "";
             if (op==="logout") { signedIn=false; result={ok:true}; }
-            if (op==="search") result={songs:[{title:"点歌测试",bv:"BV17h411B7Zq",p:1}]};
+            if (op==="search") {
+              if (JSON.parse(body).query==="延迟") await new Promise(resolve=>window.finishSearch=resolve);
+              result={songs:[{title:"点歌测试",bv:"BV17h411B7Zq",p:1}]};
+            }
             if (op==="change") {
               room.current={...JSON.parse(body),id:"1",by:"同唱"};
               room.playing=true; room.version++; result={room};
@@ -43,9 +46,22 @@ def run():
         expect(page.locator('[data-action="screen"]')).to_have_count(0)
         expect(page.locator("#checkUpdate")).not_to_be_visible()
         page.fill("#search input", "点歌测试")
-        page.click("#search button")
+        page.click("#search .primary")
         page.click('[data-action="add"]')
         expect(page.locator("#playing")).to_contain_text("点歌测试")
+        page.click('#clearSearch')
+        expect(page.locator("#search input")).to_have_value("")
+        expect(page.locator("#search input")).to_be_focused()
+        expect(page.locator("#clearSearch")).not_to_be_visible()
+        expect(page.locator("#results .song")).to_have_count(0)
+        page.fill("#search input", "延迟")
+        page.click("#search .primary")
+        page.wait_for_function("!!window.finishSearch")
+        page.click("#clearSearch")
+        page.evaluate("finishSearch()")
+        expect(page.locator("#search .primary")).to_be_enabled()
+        expect(page.locator("#results")).not_to_contain_text("点歌测试")
+        expect(page.locator("#search input")).to_be_focused()
         page.click('[data-action="home"].flat')
         page.fill("#join [name=code]", "123456")
         page.click("#join button")

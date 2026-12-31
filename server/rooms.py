@@ -4,6 +4,7 @@ import secrets
 import time
 
 QUEUE_LIMIT = 1000
+QUALITIES = {0, 6, 16, 32, 64, 74, 80, 112, 116, 120, 125, 126, 127}
 
 
 class Problem(Exception):
@@ -50,6 +51,26 @@ def advance(room):
         room["history"] = [room["current"], *room["history"][:49]]
     room["current"] = room["queue"].pop(0) if room["queue"] else None
     room.update(playing=bool(room["current"]), backing=False, restart=0, seek=0)
+    reset_quality(room)
+
+
+def reset_quality(room):
+    room.update(qualities=[], locked=[], selected=None, quality=None, qualityRequest=0)
+
+
+def report_quality(room, data):
+    if data.get("revision") != [room["restart"], room["backing"]]:
+        raise Problem("播放版本已变化", 409)
+    options, locked, selected = data.get("options"), data.get("locked", []), data.get("selected")
+    if not all(isinstance(values, list) and len(values) <= len(QUALITIES) and
+               all(type(q) is int and q in QUALITIES for q in values) for values in (options, locked)):
+        raise Problem("无效的画质列表")
+    if not set(locked) <= set(options) or (selected is not None and
+                                          (type(selected) is not int or selected not in options)):
+        raise Problem("无效的画质状态")
+    room.update(qualities=list(dict.fromkeys(options)), locked=list(dict.fromkeys(locked)), selected=selected)
+    if data.get("ack") == room.get("qualityRequest"):
+        room["quality"] = None
 
 
 def change(room, user, data):
@@ -60,7 +81,7 @@ def change(room, user, data):
         song = track(data)
         if len(queue) >= QUEUE_LIMIT:
             raise Problem(f"待唱已满（{QUEUE_LIMIT} 首），请先切歌或移除待唱歌曲")
-        if any(video(s) == video(song) for s in queue + ([current] if current else [])):
+        if any(s["bv"] == song["bv"] and s["p"] == song["p"] for s in queue + ([current] if current else [])):
             raise Problem("这首歌已在歌单里")
         queue.append(dict(**song, by=user, id=secrets.token_hex(8), at=int(time.time())))
         if not current:
@@ -85,10 +106,21 @@ def change(room, user, data):
             room["playing"] = action == "play"
         elif action == "replay":
             room.update(restart=room["restart"]+1, playing=True, seek=0)
+            reset_quality(room)
         elif action in ("forward", "rewind"):
             room["seek"] = room.get("seek", 0) + (10 if action == "forward" else -10)
         elif action == "backing" and current.get("alt"):
             room.update(backing=not room["backing"], playing=True, seek=0)
+            reset_quality(room)
+        elif action == "qualities":
+            report_quality(room, data)
+        elif action == "quality":
+            value = data.get("value")
+            if type(value) is not int or value not in room.get("qualities", []):
+                raise Problem("请先在电脑打开高清大屏，等待画质列表同步")
+            if value in room.get("locked", []):
+                raise Problem("请先在电脑端登录 B 站并确认观看权限")
+            room.update(quality=value, qualityRequest=room.get("qualityRequest", 0)+1)
         else:
             raise Problem("此操作不可用")
     room["version"] += 1

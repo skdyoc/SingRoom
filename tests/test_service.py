@@ -41,6 +41,28 @@ def test_queue_capacity():
     assert len(room["queue"]) == 1000
 
 
+def test_remote_quality():
+    room = new_room("大屏", "123456")
+    change(room, "甲甲", dict(action="add", **song(1)))
+    current = room["current"]["id"]
+    with pytest.raises(Problem):
+        change(room, "手机", dict(action="quality", id=current, value=80))
+    change(room, "电脑", dict(action="qualities", id=current, revision=[0, False],
+                             options=[0, 16, 64, 80], selected=16))
+    change(room, "手机", dict(action="quality", id=current, value=80))
+    assert room["quality"] == 80 and room["selected"] == 16
+    with pytest.raises(Problem):
+        change(room, "手机", dict(action="quality", id=current, value=120))
+    change(room, "电脑", dict(action="qualities", id=current, revision=[0, False],
+                             options=[0, 16, 64, 80], selected=80))
+    assert room["selected"] == 80
+    change(room, "手机", dict(action="replay", id=current))
+    assert not room["qualities"]
+    with pytest.raises(Problem):
+        change(room, "电脑", dict(action="qualities", id=current, revision=[0, False],
+                                 options=[0], selected=0))
+
+
 @pytest.mark.parametrize("bad", [dict(bv="bad"), dict(p=0), dict(p=True), dict(alt=song(1)), dict(title="")])
 def test_invalid_track(bad):
     with pytest.raises(Problem):

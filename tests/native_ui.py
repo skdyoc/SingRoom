@@ -33,6 +33,16 @@ def test_bridge(browser, desktop, entry="link"):
           return;
         }
         if (op==="login") { loggedIn=true; value={name:"测试"}; }
+        if (op==="invite") value={svg:btoa('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"/>')};
+        if (op==="bililogin" || op==="stageclose") value={};
+        if (op==="stage") {
+          window.stageInfo=JSON.parse(body);
+          value={ready:true,options:[80,16,0],selected:0,locked:[80],ack:0};
+        }
+        if (op==="change" && JSON.parse(body).action!=="skip") {
+          window.lastChange=JSON.parse(body);
+          value={room:null};
+        }
         const room={name:"同唱测试",code:"987654"};
         if (op==="me") value=loggedIn ? {name:"测试",rooms:[room]} : {name:null};
         if (op==="join" && loggedIn && JSON.parse(body).code===room.code)
@@ -74,6 +84,32 @@ def test_bridge(browser, desktop, entry="link"):
     expect(page.locator('[data-action="screen"]')).to_have_count(1 if desktop else 0)
     page.wait_for_function("operations.includes('watch')")
     assert page.evaluate("operations.filter(op => op === 'join').length") == 1
+    if entry == "link":
+        page.evaluate("""update({...room,version:2,current:{title:"白屏",id:"v",bv:"BV1gy421z7PF",p:1},
+                    restart:0,backing:false,playing:true,qualities:[80,16,0],selected:0,locked:[80]})""")
+        page.fill("#search input", "测试")
+        page.click("#clearSearch")
+        expect(page.locator("#search input")).to_be_focused()
+        expect(page.locator("#search input")).to_have_value("")
+        if desktop:
+            page.click('[data-action="bililogin"]')
+            page.wait_for_function('operations.includes("bililogin")')
+            page.click('[data-action="screen"]')
+            page.wait_for_function('window.lastChange?.action==="qualities"')
+            assert page.evaluate("lastChange.selected===0 && lastChange.locked[0]===80")
+            page.click('[data-action="fullscreen"]')
+            page.wait_for_function("stageInfo.badge?.[2]>100 && stageInfo.media[2]===innerWidth")
+            expect(page.locator("#screen img.qr")).to_have_count(1)
+            expect(page.locator("#roomBadge")).to_be_visible()
+            page.evaluate("document.exitFullscreen()")
+            page.click('[data-action="back"]')
+            page.wait_for_function('operations.includes("stageclose")')
+        else:
+            page.click('[data-action="qualitymenu"]')
+            expect(page.locator('[data-action="quality"][data-id="80"]')).to_be_disabled()
+            page.click('[data-action="quality"][data-id="16"]')
+            page.wait_for_function("window.lastChange?.action==='quality' && lastChange.value===16 && lastChange.id==='v'")
+            assert "stage" not in page.evaluate("operations")
     if entry == "recent":
         # 切歌已发出但尚未收到回执时重建通道，不能自动重复切歌。
         page.evaluate("""() => {

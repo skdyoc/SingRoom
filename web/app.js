@@ -5,7 +5,13 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 let user, room, tab = "search", searches = [], favorites = [], playerKey, poll, timer;
 let screenMode = false;
 const address = new URL(location.href);
-const codeInLink = (cloud?.ios ? window.singroomRoom : address.searchParams.get("room")) || "";
+let codeInLink = (cloud?.ios ? window.singroomRoom : address.searchParams.get("room")) || "";
+let searchRequest, searchText="";
+function openInvitation(code) {
+  if (!cloud?.mobile || !/^[0-9]{6}$/.test(code) || room?.code===code) return;
+  codeInLink = code;
+  home(true).catch(error);
+}
 function roomAddress(code) {
   // iOS 从安装包加载本地文件，不把房间号写入文件路径。
   if (!cloud?.ios) history.replaceState(null, "", code ? "?room="+code : location.pathname);
@@ -55,6 +61,7 @@ function auth(register=false) {
     <small>使用同唱账号登录，无需提供 B 站密码。</small></section></div>`;
 }
 async function home(redirect=false) {
+  stopStage();
   poll?.abort();
   screenMode = false;
   room = null;
@@ -75,7 +82,7 @@ async function home(redirect=false) {
 async function join(code) { enter((await api("join",{code})).room); }
 function enter(r) {
   room = r;
-  tab = "search"; searches = []; favorites = [];
+  tab = "search"; searches = []; searchText=""; favorites = [];
   roomAddress(r.code);
   controller();
   poll?.abort();
@@ -109,9 +116,10 @@ async function change(action, data={}) {
   update(res.room);
 }
 function controller() {
+  stopStage();
   screenMode = false;
   main.innerHTML = `<section class="line roomtop"><div class="row"><h2>${esc(room.name)}</h2><small>#${room.code}</small></div>
-    <div class="row">${button("邀请","invite")}${cloud?.mobile ? "" : button("大屏模式","screen","primary")}${button("大厅","home","flat")}</div></section>
+    <div class="row">${button("邀请","invite")}${cloud && !cloud.mobile ? button("B 站登录","bililogin") : ""}${cloud?.mobile ? "" : button("大屏模式","screen","primary")}${button("大厅","home","flat")}</div></section>
     <div class="room"><div class="stack"><section id="playing" class="playing"></section>
     <section class="card queue" id="queue"></section></div>
     <section class="library card"><nav id="tabs"></nav><div id="list"></div></section></div>`;
@@ -124,12 +132,24 @@ function controls() {
     +(s.alt?button(room.backing?"切原唱":"切伴奏","backing","",s.id):"")+button("切歌 ⏭","skip","primary",s.id)
     +button("−10 秒","rewind","",s.id)+button("＋10 秒","forward","",s.id):""}</div>`;
 }
+const qualityNames = {0:"自动",6:"240P",16:"360P",32:"480P",64:"720P",74:"720P 60帧",80:"1080P",112:"1080P+",116:"1080P 60帧",120:"4K",125:"HDR",126:"杜比视界",127:"8K"};
+function qualityControl() {
+  const label = !room.qualities?.length ? "等待大屏" : room.quality != null ? "切换中…" : qualityNames[room.selected] || "选择";
+  return button("画质 · "+label,"qualitymenu","quality");
+}
+function qualityMenu() {
+  const options = room.qualities || [], locked = room.locked || [];
+  popup("大屏画质", options.length ? '<div class="qualityOptions">'+options.map(q =>
+    `<button type="button" data-action="quality" data-id="${q}" class="${q===room.selected?'primary':''}" ${locked.includes(q)?'disabled':''}>${qualityNames[q]}${locked.includes(q)?" · 需权限":""}</button>`
+  ).join("")+'</div><small>灰色选项需在电脑登录 B 站或开通相应权益。以当前视频提供的画质为准。</small>' :
+  "<p>先在新版电脑端打开大屏模式，等待视频加载。若没有画质选项，请在电脑端登录 B 站并检查播放器。</p>");
+}
 function render() {
   if (screenMode) { drawScreen(); return; }
   const s = room.current;
   $("#playing").innerHTML = `<div class="vinyl"></div><div><div class="eyebrow">${s ? (room.playing?"正在唱":"已暂停") : "准备开唱"}</div>
     <h2>${s?esc(s.title):"来点一首吧"}</h2><p class="muted">${s?esc(s.by)+" 点唱 · "+(s.alt?(room.backing?"伴奏":"原唱"):"P"+s.p):"在电脑上打开大屏模式，手机留在点歌台。"}</p></div>
-    ${s?controls()+`<label class="row"><small>音量</small><input type="range" id="volume" min="0" max="100" value="${room.volume}"><small>${room.volume}%</small></label>`:""}`;
+    ${s?controls()+`<div class="row playback"><label class="row"><small>音量</small><input type="range" id="volume" min="0" max="100" value="${room.volume}"><small>${room.volume}%</small></label>${qualityControl()}</div>`:""}`;
   $("#queue").innerHTML = `<div class="line"><h3>待唱　<span class="accent">${room.queue.length}</span></h3><small>所有人都能调序</small></div>`+
     (room.queue.map((s,i)=>row(s,i,button("置顶","top","",s.id)+button("↑","up","",s.id)+button("↓","down","",s.id)+button("移除","remove","",s.id))).join("") || '<p class="empty">下一首，等你来点</p>');
   if(tab==="history") library();
@@ -142,7 +162,7 @@ function row(s,i,actions) {
 function library() {
   $("#tabs").innerHTML = Object.entries({search:"点歌",favorites:"我的收藏",history:"已唱"}).map(([id,label])=>button(label,id,tab===id?"active":"")).join("");
   if (tab === "search") {
-    $("#list").innerHTML = `<form id="search" class="row search"><input name="query" placeholder="歌名、歌手、BV 号或分享链接" required maxlength="500"><button class="primary">搜索</button></form>
+    $("#list").innerHTML = `<form id="search" class="row search"><div class="searchbox grow"><input name="query" value="${esc(searchText)}" placeholder="歌名、歌手、BV 号或分享链接" required maxlength="500" enterkeyhint="search"><button id="clearSearch" type="button" title="清空搜索" aria-label="清空搜索" ${searchText?"":"hidden"}>×</button></div><button class="primary">搜索</button></form>
       <div class="line"><small>可选择分 P，搭配伴奏版本</small>${button("手动点歌","manual","flat")}</div><div id="results"></div>`;
     results();
   } else {
@@ -191,15 +211,64 @@ function qr() {
   }
   return `<img class="qr" src="qr/${room.code}" alt="扫码加入房间">`;
 }
+let stageTimer, stageBusy=false, reporting=false, lastStageReport="";
+function stopStage() {
+  if (!stageTimer) return;
+  clearInterval(stageTimer);
+  stageTimer=null;
+  lastStageReport="";
+  api("stageclose").catch(()=>{});
+}
 function screen() {
   screenMode = true;
   playerKey = "";
   main.innerHTML = `<section id="screen"><div class="line"><div class="row">${button("点歌台","back")}<strong>${esc(room.name)} · ${room.code}</strong></div>
-    <div class="controls" id="desk"></div>${button("全屏","fullscreen")}</div>
+    <div class="controls" id="desk"></div>${cloud ? button("B 站登录","bililogin") : ""}${button("全屏","fullscreen")}</div>
     <div class="stage"><div id="media"></div><aside class="stack">
-    <div id="now"></div><div class="stack center">${qr()}<h3>扫码点歌 · ${room.code}</h3></div>
+    <div id="now"></div><div class="stack center" id="roomBadge">${qr()}<h3>扫码点歌 · ${room.code}</h3></div>
     <small id="hint">网页版可手动切歌。自动切歌、遥控音量和暂停请用 Windows 客户端。</small></aside></div></section>`;
   drawScreen();
+}
+function bounds(element) {
+  const {x,y,width,height}=element.getBoundingClientRect();
+  return [x,y,width,height].map(Math.round);
+}
+async function syncStage() {
+  if (stageBusy || !screenMode || !room?.current || !stageTimer) return;
+  const song=room.current, key=playerKey, source=room.backing ? song.alt : song;
+  const revision=[room.restart,room.backing];
+  const full=!!document.fullscreenElement;
+  const payload={bv:source.bv,p:source.p,key,playing:room.playing,seek:room.seek||0,volume:room.volume,
+    quality:room.quality??null,request:room.qualityRequest||0,viewport:[innerWidth,innerHeight],
+    media:bounds($("#media")),badge:full?bounds($("#roomBadge")):null,
+    bar:full?bounds($("#screen>.line")):null};
+  stageBusy=true;
+  try {
+    const state=await api("stage",payload);
+    if (!stageTimer || !screenMode || playerKey!==key) return;
+    if (!state.ready) {
+      $("#hint").textContent="正在加载 B 站官方页面，必要时在电脑上点击播放。";
+      return;
+    }
+    $("#hint").textContent=state.height ? "大屏已连接 · 当前视频高度 "+state.height+" 像素" : "大屏已连接 · 等待播放";
+    if (state.ended) {
+      await change("ended",{id:song.id,revision});
+      return;
+    }
+    if (state.options?.length && !reporting) {
+      const report={id:song.id,revision,options:state.options,locked:state.locked,selected:state.selected,ack:state.ack};
+      const signature=JSON.stringify(report);
+      if (lastStageReport!==signature) {
+        reporting=true;
+        try {
+          await change("qualities",report);
+          lastStageReport=signature;
+        } finally { reporting=false; }
+      }
+    }
+  } catch (e) {
+    if (stageTimer && $("#hint")) $("#hint").textContent=e.message;
+  } finally { stageBusy=false; }
 }
 function sendControl() {
   $("#frame")?.contentWindow?.postMessage({kind:"singroom",playing:room.playing,volume:room.volume,seek:room.seek||0},"https://player.bilibili.com");
@@ -212,6 +281,16 @@ function drawScreen() {
   const key = song ? [song.id,room.restart,room.backing].join("-") : "idle";
   if (playerKey !== key) {
     playerKey = key;
+    if (cloud && !cloud.mobile && song) {
+      $("#media").className="nativeStage";
+      $("#media").replaceChildren();
+      lastStageReport="";
+      if (!stageTimer) stageTimer=setInterval(syncStage,650);
+      syncStage();
+      return;
+    }
+    stopStage();
+    $("#media").className="";
     $("#hint").textContent = "网页版请手动切歌。自动切歌、快进、音量和暂停遥控请用 Windows 客户端。";
     const v = room.backing ? song.alt : song;
     $("#media").innerHTML = song ? `<iframe title="B 站播放器" id="frame" allow="autoplay; fullscreen" allowfullscreen
@@ -219,12 +298,14 @@ function drawScreen() {
       '<div class="hero"><div class="eyebrow">SINGROOM　/　LIVE</div><h1>等你开唱。</h1><div class="vinyl"></div></div>';
     $("#frame")?.addEventListener("load", sendControl);
   }
-  sendControl();
+  if (stageTimer) syncStage();
+  else sendControl();
 }
 function toggleFullscreen() {
   return document.fullscreenElement ? document.exitFullscreen() : $("#screen").requestFullscreen();
 }
 document.addEventListener("fullscreenchange", () => {
+  if (stageTimer) requestAnimationFrame(syncStage);
   const button = $('#screen [data-action="fullscreen"]');
   if (button) button.textContent = document.fullscreenElement ? "退出全屏" : "全屏";
 });
@@ -245,6 +326,12 @@ async function click(action,id) {
     case "home": return home();
     case "join": return join(id);
     case "screen": return screen();
+    case "bililogin": return api("bililogin");
+    case "qualitymenu": return qualityMenu();
+    case "quality":
+      await change("quality",{id:room.current.id,value:Number(id)});
+      modal.close();
+      return toast("已向大屏请求 "+qualityNames[id]);
     case "back": if (document.fullscreenElement) await document.exitFullscreen(); return controller();
     case "fullscreen": return toggleFullscreen();
     case "close": return modal.close();
@@ -274,13 +361,17 @@ async function submit(form,submitter) {
     case "create": return enter((await api("create",d)).room);
     case "join": return join(d.code);
     case "search": {
+      searchRequest?.abort();
+      const request = searchRequest = new AbortController();
       $("#results").innerHTML = '<div class="empty">正在搜索…</div>';
       try {
-        searches = (await api("search",d)).songs;
+        const response = await api("search",d,request.signal);
+        if (request.signal.aborted || !form.isConnected) return;
+        searches = response.songs;
         if (!searches.length) throw Error("没搜到，换个关键词试试");
         if (form.isConnected) results();
       } catch(e) {
-        if (!form.isConnected) return;
+        if (request.signal.aborted || !form.isConnected) return;
         $("#results").innerHTML = `<div class="stack empty">${esc(e.message)}
           <a class="btn" target="_blank" rel="noopener noreferrer" href="https://search.bilibili.com/all?keyword=${encodeURIComponent(d.query)}">去 B 站搜索 ↗</a>${button("粘贴 BV 号点歌","manual")}</div>`;
         if (/BV[a-zA-Z0-9]{10}/.test(d.query)) manual(d.query);
@@ -296,7 +387,23 @@ async function submit(form,submitter) {
   }
 }
 $("#home").dataset.action = "home";
+document.addEventListener("input", e => {
+  if (!e.target.matches("#search input")) return;
+  searchText=e.target.value;
+  $("#clearSearch").hidden = !searchText;
+  searchRequest?.abort();
+  if (!searchText) searches = [];
+  if (!searchText || searchRequest) results();
+  searchRequest=null;
+});
 document.addEventListener("click",async e=>{
+  if (e.target.id === "clearSearch") {
+    const input=$("#search input");
+    input.value="";
+    input.dispatchEvent(new Event("input",{bubbles:true}));
+    input.focus();
+    return;
+  }
   const b = e.target.closest("[data-action]");
   if (!b || b.disabled) return;
   b.disabled=true;

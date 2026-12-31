@@ -96,6 +96,16 @@ public final class MainActivity extends Activity {
         view.loadUrl(LOCAL + "/index.html" + room);
     }
 
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        Uri link = intent.getData();
+        if (link == null || !link.toString().matches("singroom://join/[0-9]{6}")) return;
+        String code=link.getLastPathSegment();
+        if (channel==null) view.loadUrl(LOCAL+"/index.html?room="+code);
+        else view.evaluateJavascript("openInvitation('"+code+"')",null);
+    }
+
     private void respond(WebMessagePort port, String result) {
         runOnUiThread(() -> {
             if (channel==port && !result.isEmpty()) port.postMessage(new WebMessage(result));

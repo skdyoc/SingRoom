@@ -51,7 +51,7 @@ def windows(iscc):
     for path in [sdk/"lib/net462/Microsoft.Web.WebView2.Core.dll",
                  sdk/"lib/net462/Microsoft.Web.WebView2.WinForms.dll",
                  sdk/"runtimes/win-x64/native/WebView2Loader.dll", sdk/"LICENSE.txt",
-                 sdk/"NOTICE.txt", ROOT/"windows/Player.js"]:
+                 sdk/"NOTICE.txt", ROOT/"windows/Player.js", ROOT/"windows/Stage.js"]:
         shutil.copyfile(path, stage/path.name)
     (WORK/"version.cs").write_text(f'[assembly:System.Reflection.AssemblyVersion("{VERSION}.0")]')
     (WORK/"CloudConfig.cs").write_text(
@@ -62,7 +62,7 @@ def windows(iscc):
         "/reference:System.Windows.Forms.dll", "/reference:System.Drawing.dll", "/reference:System.Web.Extensions.dll",
         "/win32icon:windows/SingRoom.ico",
         *[f"/reference:{p}" for p in stage.glob("Microsoft.*.dll")],
-        f"/out:{stage/'SingRoom.exe'}", ROOT/"windows/Program.cs", ROOT/"windows/Cloud.cs",
+        f"/out:{stage/'SingRoom.exe'}", ROOT/"windows/Program.cs", ROOT/"windows/Cloud.cs", ROOT/"windows/Stage.cs",
         ROOT/"windows/Updates.cs", WORK/"version.cs", WORK/"CloudConfig.cs")
     run(iscc, "/Qp", f"/DVersion={VERSION}", ROOT/"windows/setup.iss")
 

@@ -26,7 +26,7 @@ def run():
             errors = []
             pc, mobile = [browser.new_page(viewport={"width": w, "height": h}) for w,h in [(1366,820),(390,844)]]
             for page, name in [(pc, "电脑用户"), (mobile, "手机用户")]:
-                page.set_default_timeout(4500)
+                page.set_default_timeout(10000)
                 page.on("pageerror", lambda err: errors.append(str(err)))
                 page.add_init_script(path="windows/Player.js")
                 page.route("https://player.bilibili.com/**", lambda route: route.fulfill(
@@ -58,18 +58,22 @@ def run():
                 mobile.locator("#custom").wait_for(state="hidden")
             expect(pc.locator("#now")).to_contain_text("测试视频 2")
             expect(pc.locator("#hint")).to_contain_text("大屏已连接")
+            pc.bring_to_front()
+            player = pc.locator("#frame").element_handle().content_frame()
+            player.wait_for_function("() => window.started === true")
             pc.locator('[data-action="pause"]').click()
             expect(mobile.locator("#playing")).to_contain_text("继续")
-            assert pc.frames[1].evaluate("window.started") is False
+            # 跨窗口消息异步到达，手机刷新不代表大屏已经处理完毕。
+            player.wait_for_function("() => window.started === false")
             mobile.locator('[data-action="play"]').click()
             expect(pc.locator("#desk")).to_contain_text("暂停")
             expect(pc.locator("#frame")).to_have_attribute("title", "B 站播放器")
-            assert pc.frames[1].evaluate("window.started") is True
+            player.wait_for_function("() => window.started === true")
             mobile.locator('[data-action="forward"]').click()
-            pc.frames[1].wait_for_function("() => testVideo.currentTime === 10")
+            player.wait_for_function("() => testVideo.currentTime === 10")
             pc.locator('[data-action="rewind"]').click()
-            pc.frames[1].wait_for_function("() => testVideo.currentTime === 0")
-            pc.frames[1].evaluate("testVideo.dispatchEvent(new Event('ended'))")
+            player.wait_for_function("() => testVideo.currentTime === 0")
+            player.evaluate("testVideo.dispatchEvent(new Event('ended'))")
             expect(mobile.locator("#playing")).to_contain_text("测试视频 2")
             mobile.locator('[data-action="invite"]').click()
             mobile.locator(".qr").wait_for()

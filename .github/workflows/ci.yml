@@ -1,9 +1,18 @@
 name: Test SingRoom
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      check_server:
+        description: "验证 iPhone 与配置服务器的匿名连接"
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   server:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -22,14 +31,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: xcodebuild -version
-      - run: python3 ios/build.py
+      - if: github.event_name != 'workflow_dispatch'
+        run: python3 ios/build.py
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'workflow_dispatch'
         with:
           name: SingRoom-iOS-unsigned
           path: dist/*-iOS-unsigned.ipa
           if-no-files-found: error
-      - run: python3 ios/build.py --simulator
+      - run: python3 ios/build.py --simulator ${{ inputs.check_server && '--check-server' || '' }}
   windows:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

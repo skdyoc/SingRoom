@@ -2,17 +2,24 @@
 
 现场聚会用的自托管点歌台。电脑接电视或投影，一台设备打开大屏，其余人用手机点歌。每个人都有独立账号，**同一个房间里所有人权限相同**。任何人都可以控制播放、调整顺序或移除任意待唱歌曲。
 
-[下载 Windows 和 Android 安装包](https://github.com/skdyoc/SingRoom/releases/latest) · [版本记录](CHANGELOG.md)
+[iPhone 未签名 IPA](https://github.com/skdyoc/SingRoom/releases/tag/v0.3.1) · [Windows 和 Android 安装包](https://github.com/skdyoc/SingRoom/releases/tag/v0.3.0) · [版本记录](CHANGELOG.md)
 
 ## 开始唱
 
-1. 两端首次升级到 v0.3.0 需要覆盖安装一次，此后在软件内更新。支持手机与电脑同时登录同一账号。发行包已预设私人聚会服务器，注册需向组织者索取邀请码。安装包不含账号、邀请码或私钥。
+1. iPhone 用户请先阅读下方签名说明。Windows 和 Android 首次安装 v0.3.0 后可在软件内更新。支持手机与电脑同时登录同一账号。发行包已预设私人聚会服务器，注册需向组织者索取邀请码。安装包不含账号、邀请码或私钥。
 2. 用各自的同唱账号登录，任意一人创建房间。手机可以使用移动流量，电脑和手机分别通过互联网连接云端，无需同一个 Wi-Fi、端口转发或 VPN。
-3. 在电脑输入相同的 6 位房间号，点击「大屏模式」。其他人打开 Android 客户端输入房间号加入。支持唤起 App 的相机也可扫码进房，二维码只带房间号。完全退出后需要重新登录。
+3. 在电脑输入相同的 6 位房间号，点击「大屏模式」。其他人在 iPhone 或 Android 上输入房间号加入。支持唤起 App 的相机也可扫码进房，二维码只带房间号。完全退出后需要重新登录。
 4. 输入歌名、歌手、BV 号或 B 站分享链接。点「选版本」选择分 P，可填写同一视频的伴奏分 P 序号，或另一条伴奏视频完整链接。若搜索不可用，选择「手动点歌」填写标题及 BV 号。
 5. 按点歌顺序播放。大家都能置顶、上移、下移、移除、切歌、重唱、暂停、继续、调音量或前后跳 10 秒。点歌人显示在歌曲下方。每个账号可收藏、再点，房间保留最近 50 首已唱记录。
 
-## 软件内更新
+## iPhone 安装与使用
+
+1. 下载 `SingRoom-0.3.1-iOS-unsigned.ipa` 并核对该版本的 SHA-256。这个包供自行签名，不能直接在 Safari 中安装。
+2. 使用你们自己的 Apple 签名证书和匹配的描述文件签名。默认 Bundle ID 为 `io.github.skdyoc.singroom`。使用 Ad Hoc 时，请将目标 iPhone 注册到团队并包含在[描述文件](https://developer.apple.com/help/account/provisioning-profiles/create-an-ad-hoc-provisioning-profile/)中。使用自己的应用标识时，保留 `singroom` URL Scheme，后续更新沿用同一标识和团队。
+3. 将签名后的 IPA 安装到 iOS 16 或更高版本的 iPhone。登录后可点「最近去过」，输入六位房间号，或用相机扫描大屏二维码。播放仍由 Windows 电脑负责。
+4. 自签版更新需要重新签名并覆盖安装。请勿将签名私钥、描述文件、Apple 账号或邀请码上传到公开仓库。
+
+## Windows 和 Android 软件内更新
 
 启动时自动检查更新，在前台运行期间每 6 小时再检查一次。也可以在登录页、大厅或点歌页点击顶部的循环箭头。无需登录。发现新版本时可选「稍后」，确认「下载并安装」后才会下载。大屏播放时隐藏版本提示。
 
@@ -26,6 +33,7 @@
 |---|---|
 | Windows 10/11 x64，安装 WebView2 Runtime | 点歌及大屏。播放器页面提供可控制的视频元素时，支持播完切歌、暂停、继续、音量和快进快退。首次有声播放可能需要手动点击。 |
 | Android 8+，近期版本系统 WebView | 移动数据或 Wi-Fi 点歌和遥控。APK 使用项目证书签名。 |
+| iPhone，iOS 16+ | 移动数据或 Wi-Fi 点歌和遥控。发布的 IPA 需要自行签名安装。 |
 | 移动或桌面浏览器 | 适用于独立部署的网页点歌台。云端默认仅开放客户端 API。浏览器大屏需手动切歌，音量和暂停请直接操作播放器。 |
 
 使用 [B 站外链播放器](https://player.bilibili.com/)。服务器只读取公开元数据并保存歌单，不收集 B 站账号密码，不下载、转换或转发音视频。搜索和短链接解析依赖第三方服务，可能受网络、限流和接口变化影响。部分视频不支持站外播放。仅使用有权使用的内容。
@@ -63,6 +71,7 @@ python -m playwright install chromium
 python -m pytest -q
 python tests/browser.py
 python tests/native_ui.py
+python tests/ios_ui.py
 ```
 
 浏览器测试使用临时数据库、独立的手机和大屏会话，以及静默的模拟视频页面。测试不会向 B 站请求音视频。Windows 客户端提供 `SingRoom.exe --selftest http://127.0.0.1:8786/ktv/`，返回 0 表示成功载入点歌台。
@@ -70,6 +79,8 @@ python tests/native_ui.py
 ## 构建和版本
 
 以 `VERSION` 为准，使用 `v主版本.次版本.修订号` 标签管理版本。仓库只保存源码与构建脚本，发布附件单独放在 GitHub Releases。
+
+在装有 Xcode 的 Mac 上运行 `python3 ios/build.py` 生成未签名的 arm64 真机 IPA。运行 `python3 ios/build.py --simulator` 进行本地 WebKit 大厅和邀请链接测试。显式追加 `--check-server` 可从模拟器验证匿名云端连接，不会发送账号密码。iOS 默认按服务器证书上的域名和指纹验证 IP 直连，独立部署时同时核对 `ios/Cloud.swift` 的证书域名和 `cloud.json` 的配置。
 
 在 Windows 上运行以下命令。Windows 客户端使用系统 .NET Framework 编译器、Inno Setup 6 和指定版本的 WebView2 SDK。构建脚本下载 NuGet 包并核对 SHA-256，安装包包含 WebView2 的许可声明。Android 使用 JDK 17、Android SDK Platform 35 和 Build Tools 35.0.0。
 

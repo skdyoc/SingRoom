@@ -73,7 +73,7 @@ def compile_app(work, simulator):
     return app
 
 
-def smoke(app):
+def smoke(app, check_server):
     devices = json.loads(run("xcrun", "simctl", "list", "devices", "available", "-j", output=True))["devices"]
     device = next(d for runtime in reversed(list(devices)) if ".iOS-" in runtime
                   for d in devices[runtime] if d["name"].startswith("iPhone") and d["state"] == "Shutdown")
@@ -98,7 +98,7 @@ def smoke(app):
                 time.sleep(1)
             raise RuntimeError(f"expected {expected}, got {result!r}")
 
-        run(*sim, "launch", udid, BUNDLE)
+        run(*sim, "launch", udid, BUNDLE, *(["--check-server"] if check_server else []))
         wait_for("lobby")
         run(*sim, "openurl", udid, "singroom://join/123456")
         wait_for("room")
@@ -123,10 +123,11 @@ def package(app):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--simulator", action="store_true")
+    parser.add_argument("--check-server", action="store_true", help="模拟器额外验证预设云端的匿名 me 接口")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
         bundle = compile_app(Path(folder), args.simulator)
         if args.simulator:
-            smoke(bundle)
+            smoke(bundle, args.check_server)
         else:
             package(bundle)

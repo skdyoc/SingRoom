@@ -22,6 +22,19 @@ enum Smoke {
         Task {
             let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             let file = folder.appendingPathComponent("smoke.txt")
+            // 仅手动请求联调时检查匿名接口，测试机不接收账号或密码。
+            if CommandLine.arguments.contains("--check-server") && !FileManager.default.fileExists(atPath: file.path) {
+                do {
+                    let reply = try await Cloud().send("me", body: "{}")
+                    guard reply.hasPrefix("200|"),
+                          let obj = try JSONSerialization.jsonObject(with: Data(reply.dropFirst(4).utf8)) as? [String: Any],
+                          obj["name"] is NSNull else { throw URLError(.badServerResponse) }
+                } catch {
+                    let failure = error as NSError
+                    try "failed server \(failure.domain) \(failure.code)".write(to: file, atomically: true, encoding: .utf8)
+                    return
+                }
+            }
             for _ in 0..<50 {
                 let result = try? await page.evaluateJavaScript("""
                   (() => {

@@ -27,15 +27,13 @@ jobs:
       - run: python tests/ios_ui.py
   ios:
     if: github.ref_type != 'tag'
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: xcodebuild -version
-      - if: github.event_name != 'workflow_dispatch'
-        run: python3 ios/build.py
+      - run: python3 ios/build.py
       - uses: actions/upload-artifact@v4
-        if: github.event_name != 'workflow_dispatch'
         with:
           name: SingRoom-iOS-unsigned
           path: dist/*-iOS-unsigned.ipa

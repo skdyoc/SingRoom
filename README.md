@@ -2,11 +2,11 @@
 
 现场聚会用的自托管点歌台。电脑接电视或投影，一台设备打开大屏，其余人用手机点歌。每个人都有独立账号，**同一个房间里所有人权限相同**。任何人都可以控制播放、调整顺序或移除任意待唱歌曲。
 
-[下载 Windows、Android 和 iPhone 安装包](https://github.com/skdyoc/SingRoom/releases/tag/v0.4.0) · [版本记录](CHANGELOG.md)
+[下载 Windows、Android 和 iPhone 安装包](https://github.com/skdyoc/SingRoom/releases/tag/v0.4.1) · [版本记录](CHANGELOG.md)
 
 ## 开始唱
 
-1. iPhone 用户请先阅读下方签名说明。Windows 和 Android 首次安装 v0.3.0 后可在软件内更新。支持手机与电脑同时登录同一账号。发行包已预设私人聚会服务器，注册需向组织者索取邀请码。安装包不含账号、邀请码或私钥。
+1. iPhone 用户请先阅读下方签名说明。Windows 和 Android 安装最新版本后可在软件内更新。支持手机与电脑同时登录同一账号。发行包已预设私人聚会服务器，注册需向组织者索取邀请码。安装包不含账号、邀请码或私钥。
 2. 用各自的同唱账号登录，任意一人创建房间。手机可以使用移动流量，电脑和手机分别通过互联网连接云端，无需同一个 Wi-Fi、端口转发或 VPN。
 3. 在电脑输入相同的 6 位房间号，点击「大屏模式」。其他人在 iPhone 或 Android 上输入房间号加入。支持唤起 App 的相机也可扫码进房，二维码只带房间号。完全退出后需要重新登录。
 4. 输入歌名、歌手、BV 号或 B 站分享链接。点「选版本」选择分 P，可填写同一视频的伴奏分 P 序号，或另一条伴奏视频完整链接。若搜索不可用，选择「手动点歌」填写标题及 BV 号。
@@ -21,7 +21,7 @@
 
 ## iPhone 安装与使用
 
-1. 下载 `SingRoom-0.4.0-iOS-unsigned.ipa` 并核对该版本的 SHA-256。这个包供自行签名，不能直接在 Safari 中安装。
+1. 下载 `SingRoom-0.4.1-iOS-unsigned.ipa` 并核对该版本的 SHA-256。这个包供自行签名，不能直接在 Safari 中安装。
 2. 使用你们自己的 Apple 签名证书和匹配的描述文件签名。默认 Bundle ID 为 `io.github.skdyoc.singroom`。使用 Ad Hoc 时，请将目标 iPhone 注册到团队并包含在[描述文件](https://developer.apple.com/help/account/provisioning-profiles/create-an-ad-hoc-provisioning-profile/)中。使用自己的应用标识时，保留 `singroom` URL Scheme，后续更新沿用同一标识和团队。
 3. 将签名后的 IPA 安装到 iOS 16 或更高版本的 iPhone。登录后可点「最近去过」，输入六位房间号，或用相机扫描大屏二维码。播放仍由 Windows 电脑负责。
 4. 自签版更新需要重新签名并覆盖安装。请勿将签名私钥、描述文件、Apple 账号或邀请码上传到公开仓库。

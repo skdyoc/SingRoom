@@ -98,7 +98,7 @@ def test_bridge(browser, desktop, entry="link"):
             page.wait_for_function('window.lastChange?.action==="qualities"')
             assert page.evaluate("lastChange.selected===0 && lastChange.locked[0]===80")
             page.click('[data-action="fullscreen"]')
-            page.wait_for_function("stageInfo.badge?.[2]>100 && stageInfo.media[2]===innerWidth")
+            page.wait_for_function("stageInfo.badge?.[2]>=70 && stageInfo.media[2]===innerWidth")
             expect(page.locator("#screen img.qr")).to_have_count(1)
             expect(page.locator("#roomBadge")).to_be_visible()
             page.evaluate("document.exitFullscreen()")

@@ -9,12 +9,23 @@
     style.id = "singroom-stage";
     style.textContent = [
       "html,body{margin:0!important;overflow:hidden!important;min-width:0!important;background:#000!important}",
+      "[data-singroom-stage-hidden]{display:none!important}",
       "#bilibili-player{position:fixed!important;inset:0!important;z-index:2147483640!important;width:100vw!important;height:100vh!important;background:black!important}",
       "#bilibili-player .bpx-player-container,#bilibili-player .bpx-player-primary-area{width:100%!important;height:100%!important}",
       "#bilibili-player .bpx-player-video-area{height:100%!important}",
       "#bilibili-player .bpx-player-sending-area,#bilibili-player .bpx-player-ctrl-web,#bilibili-player .bpx-player-ctrl-full,#bilibili-player .bpx-player-ctrl-wide,#bilibili-player .bpx-player-ctrl-pip{display:none!important}"
     ].join("\n");
     document.head.appendChild(style);
+    // B 站视频页会在播放器外继续渲染导航、推荐和评论。只保留播放器所在的
+    // DOM 路径，避免这些页面内容覆盖 MV。播放器自身和它的祖先保持不变。
+    const isolate = node => {
+      for (const child of Array.from(node.children)) {
+        if (child===box || child.contains(box)) isolate(child);
+        else child.setAttribute("data-singroom-stage-hidden", "1");
+      }
+    };
+    isolate(document.body);
+    new MutationObserver(() => isolate(document.body)).observe(document.body, {childList:true,subtree:true});
     for (let p=box.parentElement;p && p!==document.body;p=p.parentElement) {
       for (const key of ["transform","filter","perspective","contain"]) p.style.setProperty(key,"none","important");
       p.style.setProperty("overflow","visible","important");

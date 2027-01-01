@@ -33,6 +33,7 @@ def test_bridge(browser, desktop, entry="link"):
           return;
         }
         if (op==="login") { loggedIn=true; value={name:"测试"}; }
+        if (op==="scan") value=window.scanResult;
         if (op==="invite") value={svg:btoa('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"/>')};
         if (op==="bililogin" || op==="stageclose") value={};
         if (op==="stage") {
@@ -71,17 +72,33 @@ def test_bridge(browser, desktop, entry="link"):
     if entry != "link":
         page.fill('#login [name="name"]', "测试")
         page.fill('#login [name="password"]', "12345678")
+        if entry=="scan":
+            page.evaluate('window.scanResult={code:"987654"}')
+            page.click('[data-action="scan"]')
+            expect(page.locator(".welcome")).to_contain_text("加入房间 987654")
+            expect(page.locator('#login [name="password"]')).to_have_value("12345678")
+            assert not page.evaluate("operations.includes('join')")
         page.click("#login button")
+    if entry in ("recent", "number", "lobbyScan"):
         page.wait_for_selector("#join")
         # 模拟同一文档收到第二次原生通道初始化通知。
         page.evaluate("openChannel()")
         if entry == "recent":
             page.click('[data-action="join"]')
+        elif entry=="lobbyScan":
+            for value in ({}, {"code":"https://example.org"}, {"code":"1234567"}):
+                page.evaluate("value=>window.scanResult=value",value)
+                page.click('[data-action="scan"]')
+                expect(page.locator('[data-action="scan"]')).to_be_enabled()
+                assert not page.evaluate("operations.includes('join')")
+            page.evaluate('window.scanResult={code:"987654"}')
+            page.click('[data-action="scan"]')
         else:
             page.fill('#join [name="code"]', "987654")
-            page.click("#join button")
+            page.click("#join .primary")
     expect(page.locator(".roomtop")).to_contain_text("同唱测试")
     expect(page.locator('[data-action="screen"]')).to_have_count(1 if desktop else 0)
+    expect(page.locator('[data-action="scan"]')).to_have_count(0 if desktop else 1)
     page.wait_for_function("operations.includes('watch')")
     assert page.evaluate("operations.filter(op => op === 'join').length") == 1
     if entry == "link":
@@ -101,6 +118,10 @@ def test_bridge(browser, desktop, entry="link"):
             page.wait_for_function("stageInfo.badge?.[2]>=70 && stageInfo.media[2]===innerWidth")
             expect(page.locator("#screen img.qr")).to_have_count(1)
             expect(page.locator("#roomBadge")).to_be_visible()
+            page.click("#roomBadge")
+            page.wait_for_function("stageInfo.badge?.[2]>250")
+            page.click("#roomBadge")
+            page.wait_for_function("stageInfo.badge?.[2]<150")
             page.evaluate("document.exitFullscreen()")
             page.click('[data-action="back"]')
             page.wait_for_function('operations.includes("stageclose")')
@@ -145,7 +166,7 @@ if __name__ == "__main__":
         browser = p.chromium.launch()
         for device in (True, False):
             test_bridge(browser, device)
-        for entry in ("recent", "number"):
+        for entry in ("recent", "number", "scan", "lobbyScan"):
             test_bridge(browser, False, entry)
         browser.close()
         print("Native UI OK")

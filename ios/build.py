@@ -55,6 +55,7 @@ def compile_app(work, simulator):
                 CFBundleURLTypes=[dict(CFBundleURLName=BUNDLE+".join", CFBundleURLSchemes=["singroom"])],
                 MinimumOSVersion=MIN_OS, LSRequiresIPhoneOS=True, UIDeviceFamily=[1], UILaunchScreen={},
                 UISupportedInterfaceOrientations=["UIInterfaceOrientationPortrait"],
+                NSCameraUsageDescription="对准同唱大屏的房间二维码，识别后加入房间。画面只在手机本地处理。",
                 UIUserInterfaceStyle="Dark")
     info.update(icons(work, app, sdk))
     (app / "Info.plist").write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
@@ -67,7 +68,7 @@ def compile_app(work, simulator):
     flags = ["-D", "IOS_SMOKE", "tests/IOSSmoke.swift"] if simulator else ["-O", "-Xlinker", "-no_adhoc_codesign"]
     run("xcrun", "--sdk", sdk, "swiftc", "-parse-as-library", "-swift-version", "5",
         "-target", target, "-sdk", sdk_path, "-module-name", "SingRoom",
-        "ios/App.swift", "ios/Cloud.swift", *flags, "-o", app/"SingRoom")
+        "ios/App.swift", "ios/Cloud.swift", "ios/RoomScanner.swift", *flags, "-o", app/"SingRoom")
     run("plutil", "-lint", app/"Info.plist")
     run("file", app/"SingRoom")
     return app

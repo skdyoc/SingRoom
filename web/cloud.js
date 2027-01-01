@@ -45,7 +45,8 @@ const cloud = (() => {
   function request(op, data, signal, progress) {
     return new Promise((resolve,reject) => {
       const id = ++serial;
-      const timeout = setTimeout(() => finish(reject, Error("连接超时，请检查网络后重试")),
+      // 相机授权和取景由用户结束，不套用网络请求的超时。
+      const timeout = op==="scan" ? null : setTimeout(() => finish(reject, Error("连接超时，请检查网络后重试")),
         op==="updateinstall" ? 180000 : 38000);
       const cancel = () => {
         if (ios && waiting.get(id)?.sent) ios.postMessage(id+"|cancel|{}").catch(()=>{});

@@ -39,6 +39,7 @@ enum Smoke {
                 let result = try? await page.evaluateJavaScript("""
                   (() => {
                     if (!cloud?.ios || document.querySelector('[data-action="screen"]')) return 'invalid';
+                    if (!document.querySelector('[data-action="scan"]')) return 'waiting';
                     if (document.querySelector('.roomtop')?.innerText.includes('SimRoom')) return 'room';
                     if (document.querySelector('#join') && !window.singroomRoom) return 'lobby';
                     return 'waiting';
@@ -49,7 +50,10 @@ enum Smoke {
                     if state == "lobby" {
                         // 系统首次打开自定义链接会等待用户确认。模拟器直接测试同一个应用回调。
                         let application = UIApplication.shared
-                        guard let delegate = application.delegate as? AppDelegate,
+                        guard RoomLink.code("singroom://join/001234") == "001234",
+                              RoomLink.code("https://example.org/join/123456") == nil,
+                              RoomLink.code("singroom://join/123456?other") == nil,
+                              let delegate = application.delegate as? AppDelegate,
                               !delegate.application(application, open: URL(string: "singroom://join/12")!),
                               delegate.application(application, open: URL(string: "singroom://join/123456")!) else {
                             try "failed invitation".write(to: file, atomically: true, encoding: .utf8)

@@ -7,6 +7,23 @@ let screenMode = false;
 const address = new URL(location.href);
 let codeInLink = (cloud?.ios ? window.singroomRoom : address.searchParams.get("room")) || "";
 let searchRequest, searchText="";
+function scanButton() {
+  if (!cloud?.mobile) return "";
+  return button(`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 8V4h5m8 0h5v4M3 16v4h5m8 0h5v-4M3 12h18"/></svg>扫码进房`, "scan","scan");
+}
+async function scanRoom() {
+  if (!cloud?.mobile) return;
+  const {code}=await api("scan");
+  if (code==null) return;
+  if (typeof code!=="string" || !/^[0-9]{6}$/.test(code)) throw Error("请扫描同唱大屏上的房间码");
+  if (room?.code===code) return toast("已在这个房间");
+  if (!user) {
+    codeInLink=code;
+    $("#welcomeTitle").textContent="加入房间 "+code;
+    return toast("已识别房间，登录后自动加入");
+  }
+  await join(code);
+}
 function openInvitation(code) {
   if (!cloud?.mobile || !/^[0-9]{6}$/.test(code) || room?.code===code) return;
   codeInLink = code;
@@ -51,13 +68,14 @@ function auth(register=false) {
   main.innerHTML = `<div class="welcome"><section class="hero">
     <div class="eyebrow">SINGROOM　/　KTV</div>
     <h1>今晚，<br>一起唱。</h1><p>手机点歌，大屏开唱。<br>把喜欢的 B 站视频排进同一张歌单。</p><div class="vinyl"></div>
-    </section><section class="card stack"><h2>${codeInLink ? '加入房间 '+esc(codeInLink) : '欢迎来到同唱'}</h2>
+    </section><section class="card stack"><h2 id="welcomeTitle">${codeInLink ? '加入房间 '+esc(codeInLink) : '欢迎来到同唱'}</h2>
     <div class="tabs">${button("登录","login",register?"":"active")}${button("注册","register",register?"active":"")}</div>
     <form class="stack" id="${register?'register':'login'}">
     <label>账号<input name="name" autocomplete="username" placeholder="中文、字母或数字" minlength="2" maxlength="20" required></label>
     <label>密码<input name="password" autocomplete="${register?'new':'current'}-password" type="password" placeholder="至少 8 位" minlength="8" maxlength="128" required></label>
     ${register?'<label>邀请码<input name="invite" placeholder="向组织聚会的朋友获取" required></label>':""}
     <button class="primary">${register?"创建账号":"登录点歌台"}　→</button></form>
+    ${scanButton()}
     <small>使用同唱账号登录，无需提供 B 站密码。</small></section></div>`;
 }
 async function home(redirect=false) {
@@ -72,7 +90,7 @@ async function home(redirect=false) {
   $("#account").innerHTML = `<span>${esc(user)}</span>${button("退出登录","logout","flat")}`;
   main.innerHTML = `<section class="lobby stack"><div class="eyebrow">SINGROOM　/　大厅</div>
     <h1>今天跟谁唱？</h1><div class="columns">
-    <form id="join" class="card stack"><h2>加入房间</h2><input name="code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="输入 6 位房间号" required><button class="primary">加入房间　→</button></form>
+    <form id="join" class="card stack"><h2>加入房间</h2>${scanButton()}<input name="code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="输入 6 位房间号" required><button class="primary">加入房间　→</button></form>
     <form id="create" class="card stack"><h2>新开一间</h2><input name="name" placeholder="给房间起个名字" maxlength="28" required><button>创建房间　＋</button></form></div>
     ${res.rooms.length?'<h3>最近去过</h3>':""}<div class="columns">${res.rooms.map(r=>button(esc(r.name)+"<small>"+r.code+"　→</small>","join","folder",r.code)).join("")}</div></section>`;
   if (redirect && codeInLink) {
@@ -81,6 +99,7 @@ async function home(redirect=false) {
 }
 async function join(code) { enter((await api("join",{code})).room); }
 function enter(r) {
+  codeInLink="";
   room = r;
   tab = "search"; searches = []; searchText=""; favorites = [];
   roomAddress(r.code);
@@ -119,7 +138,7 @@ function controller() {
   stopStage();
   screenMode = false;
   main.innerHTML = `<section class="line roomtop"><div class="row"><h2>${esc(room.name)}</h2><small>#${room.code}</small></div>
-    <div class="row">${button("邀请","invite")}${cloud && !cloud.mobile ? button("B 站登录","bililogin") : ""}${cloud?.mobile ? "" : button("大屏模式","screen","primary")}${button("大厅","home","flat")}</div></section>
+    <div class="row">${scanButton()}${button("邀请","invite")}${cloud && !cloud.mobile ? button("B 站登录","bililogin") : ""}${cloud?.mobile ? "" : button("大屏模式","screen","primary")}${button("大厅","home","flat")}</div></section>
     <div class="room"><div class="stack"><section id="playing" class="playing"></section>
     <section class="card queue" id="queue"></section></div>
     <section class="library card"><nav id="tabs"></nav><div id="list"></div></section></div>`;
@@ -225,7 +244,7 @@ function screen() {
   main.innerHTML = `<section id="screen"><div class="line"><div class="row">${button("点歌台","back")}<strong>${esc(room.name)} · ${room.code}</strong></div>
     <div class="controls" id="desk"></div>${cloud ? button("B 站登录","bililogin") : ""}${button("全屏","fullscreen")}</div>
     <div class="stage"><div id="media"></div><aside class="stack">
-    <div id="now"></div><div class="stack center" id="roomBadge">${qr()}<h3>扫码点歌 · ${room.code}</h3></div>
+    <div id="now"></div><button type="button" class="stack center" id="roomBadge" data-action="badge" title="点击放大或缩小房间码" aria-pressed="false">${qr()}<span>同唱扫码 · ${room.code}</span></button>
     <small id="hint">网页版可手动切歌。自动切歌、遥控音量和暂停请用 Windows 客户端。</small></aside></div></section>`;
   drawScreen();
 }
@@ -325,6 +344,13 @@ async function click(action,id) {
     case "logout": await api("logout"); roomAddress(); return home();
     case "home": return home();
     case "join": return join(id);
+    case "scan": return scanRoom();
+    case "badge": {
+      const badge=$("#roomBadge");
+      badge.setAttribute("aria-pressed",badge.getAttribute("aria-pressed")==="true"?"false":"true");
+      if (stageTimer) requestAnimationFrame(syncStage);
+      return;
+    }
     case "screen": return screen();
     case "bililogin": return api("bililogin");
     case "qualitymenu": return qualityMenu();
@@ -335,7 +361,7 @@ async function click(action,id) {
     case "back": if (document.fullscreenElement) await document.exitFullscreen(); return controller();
     case "fullscreen": return toggleFullscreen();
     case "close": return modal.close();
-    case "invite": return popup("邀请朋友",`${qr()}<h2 class="center">房间号　${room.code}</h2>${cloud ? '<p>打开同唱 App，登录后输入房间号。手机流量和 Wi-Fi 均可。</p>' : `<input readonly value="${esc(location.href)}" aria-label="房间链接">`}<p class="muted">新账号需另填注册邀请码。</p>`);
+    case "invite": return popup("邀请朋友",`${qr()}<h2 class="center">房间号　${room.code}</h2>${cloud ? '<p>打开同唱 App，点「扫码进房」对准上方二维码，也可手动输入六位房间号。</p>' : `<input readonly value="${esc(location.href)}" aria-label="房间链接">`}<p class="muted">新账号需另填注册邀请码。</p>`);
     case "retry": return location.reload();
     case "favorites": favorites = (await api("favorites")).songs; tab=action; return library();
     case "search": case "history": tab=action; return library();

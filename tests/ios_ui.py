@@ -24,6 +24,7 @@ def run():
             if (op==="join" && signedIn && JSON.parse(body).code===room.code) result={room};
             if (op==="watch") return new Promise(()=>{});
             if (op==="cancel") return "";
+            if (op==="scan") result={code:"123456"};
             if (op==="logout") { signedIn=false; result={ok:true}; }
             if (op==="search") {
               if (JSON.parse(body).query==="延迟") await new Promise(resolve=>window.finishSearch=resolve);
@@ -63,8 +64,7 @@ def run():
         expect(page.locator("#results")).not_to_contain_text("点歌测试")
         expect(page.locator("#search input")).to_be_focused()
         page.click('[data-action="home"].flat')
-        page.fill("#join [name=code]", "123456")
-        page.click("#join button")
+        page.click('[data-action="scan"]')
         expect(page.locator("#playing")).to_contain_text("点歌测试")
         assert page.evaluate("document.body.scrollWidth<=innerWidth")
         assert page.evaluate("ops.filter(op=>op==='join').length===2 && !ops.includes('updatecheck')")

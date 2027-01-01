@@ -70,18 +70,24 @@ def windows(iscc):
 def android(jdk, tools, platform):
     java = jdk / "bin/java.exe"
     build = WORK / "mobile"
+    zxing = build/"core-3.5.3.jar"
     classes, dex = build/("classes-"+VERSION), build/"dex"
     classes.mkdir(exist_ok=True, parents=True)
     dex.mkdir(exist_ok=True)
+    if not zxing.exists():
+        urlretrieve("https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar", zxing)
+    if hashlib.sha256(zxing.read_bytes()).hexdigest() != "8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82":
+        raise ValueError("ZXing 包完整性校验失败")
     (build/"CloudConfig.java").write_text(
         'package io.github.skdyoc.singroom; final class CloudConfig { '
         f'static final String ENDPOINT="{ENDPOINT}", PIN="{PIN}", '
         f'VERSION="{VERSION}", UPDATE_KEY="{UPDATE_KEY}"; }}')
     run(jdk/"bin/javac.exe", "--release", "8", "-encoding", "UTF-8",
-        "-classpath", platform, "-d", classes, "android/MainActivity.java",
+        "-classpath", os.pathsep.join(map(str, (platform,zxing))), "-d", classes, "android/MainActivity.java",
+        "android/RoomScanner.java", "android/RoomCode.java",
         "android/Cloud.java", "android/Updates.java", "android/UpdateProvider.java", build/"CloudConfig.java")
     run(java, "-cp", tools/"lib/d8.jar", "com.android.tools.r8.D8", "--release",
-        "--lib", platform, "--min-api", 26, "--output", dex, *classes.rglob("*.class"))
+        "--lib", platform, "--min-api", 26, "--output", dex, zxing, *classes.rglob("*.class"))
     major, minor, patch = map(int, VERSION.split("."))
     code = major * 1000000 + minor * 1000 + patch
     apk = build/"unsigned.apk"
@@ -92,6 +98,7 @@ def android(jdk, tools, platform):
         "-F", apk.relative_to(ROOT))
     with ZipFile(apk, "a") as z:
         z.write(dex/"classes.dex", "classes.dex")
+        z.write(ROOT/"android/Apache-2.0.txt", "assets/licenses/ZXing-Apache-2.0.txt")
         for name in ASSETS:
             z.write(ROOT/"web"/name, "assets/"+name)
     aligned = build/"aligned.apk"

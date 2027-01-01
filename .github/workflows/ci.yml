@@ -24,6 +24,7 @@ jobs:
       - run: python -m pytest -q
       - run: python tests/browser.py
       - run: python tests/native_ui.py
+      - run: python tests/stage_ui.py
       - run: python tests/ios_ui.py
   ios:
     if: github.ref_type != 'tag'

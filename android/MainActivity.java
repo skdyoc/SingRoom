@@ -12,6 +12,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import org.json.JSONObject;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
@@ -23,6 +24,8 @@ public final class MainActivity extends Activity {
     private final Cloud cloud = new Cloud();
     private final Updates updates = new Updates(this);
     private WebMessagePort channel;
+    private WebMessagePort scanPort;
+    private String scanId;
     private WebView view;
 
     @Override public void onCreate(Bundle state) {
@@ -76,6 +79,17 @@ public final class MainActivity extends Activity {
                     @Override public void onMessage(WebMessagePort port, WebMessage request) {
                         String data=request.getData();
                         if (data==null || ports[0]!=channel) return;
+                        if (data.matches("[0-9]{1,12}\\|scan\\|\\{\\}")) {
+                            String id=data.substring(0,data.indexOf('|'));
+                            if (scanPort!=null) {
+                                respond(channel,id+"|409|{\"error\":\"请先结束当前扫码\"}");
+                                return;
+                            }
+                            scanPort=channel;
+                            scanId=id;
+                            startActivityForResult(new Intent(MainActivity.this,RoomScanner.class),42);
+                            return;
+                        }
                         if (data.matches("[0-9]{1,12}\\|update(check|install)\\|.{0,100}")) {
                             tasks.execute(() -> updates.handle(data, result -> respond(ports[0],result)));
                             return;
@@ -91,8 +105,8 @@ public final class MainActivity extends Activity {
         });
         setContentView(view);
         Uri invite = getIntent().getData();
-        String room = invite!=null && invite.toString().matches("singroom://join/[0-9]{6}")
-            ? "?room="+invite.getLastPathSegment() : "";
+        String code = invite==null ? null : RoomCode.parse(invite.toString());
+        String room = code==null ? "" : "?room="+code;
         view.loadUrl(LOCAL + "/index.html" + room);
     }
 
@@ -100,10 +114,23 @@ public final class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         Uri link = intent.getData();
-        if (link == null || !link.toString().matches("singroom://join/[0-9]{6}")) return;
-        String code=link.getLastPathSegment();
+        String code=link==null ? null : RoomCode.parse(link.toString());
+        if (code==null) return;
         if (channel==null) view.loadUrl(LOCAL+"/index.html?room="+code);
         else view.evaluateJavascript("openInvitation('"+code+"')",null);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request,result,data);
+        if (request!=42 || scanPort==null) return;
+        String answer="200|{}";
+        if (result==RESULT_OK && data!=null)
+            answer="200|{\"code\":"+JSONObject.quote(data.getStringExtra("code"))+"}";
+        if (result==RESULT_FIRST_USER && data!=null)
+            answer="400|{\"error\":"+JSONObject.quote(data.getStringExtra("error"))+"}";
+        respond(scanPort,scanId+"|"+answer);
+        scanPort=null;
+        scanId=null;
     }
 
     private void respond(WebMessagePort port, String result) {

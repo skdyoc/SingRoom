@@ -18,9 +18,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     private func roomCode(_ url: URL) -> String? {
-        guard url.absoluteString.range(of: #"^singroom://join/[0-9]{6}$"#, options: .regularExpression) != nil
-        else { return nil }
-        return url.lastPathComponent
+        RoomLink.code(url.absoluteString)
     }
 
     func application(_ app: UIApplication, open url: URL,
@@ -44,7 +42,7 @@ private final class SongController: UIViewController, WKNavigationDelegate {
         view.backgroundColor = UIColor(red: 21/255, green: 21/255, blue: 25/255, alpha: 1)
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        bridge = Bridge(index: index)
+        bridge = Bridge(index: index, host: self)
         config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "singroom")
         page = WKWebView(frame: .zero, configuration: config)
         page.isOpaque = false
@@ -64,6 +62,7 @@ private final class SongController: UIViewController, WKNavigationDelegate {
     }
 
     func openRoom(_ code: String) {
+        (presentedViewController as? RoomScanner)?.close()
         if invite == code && page?.isLoading == true { return }
         invite = code
         if isViewLoaded { loadPage() }
@@ -109,7 +108,11 @@ private final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     private let client = try? Cloud()
     private var work = [String: Task<Void, Never>]()
     private var generation = 0
-    init(index: URL) { self.index = index }
+    private weak var host: UIViewController?
+    init(index: URL, host: UIViewController) {
+        self.index = index
+        self.host = host
+    }
 
     func reset() {
         generation += 1
@@ -128,6 +131,11 @@ private final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         guard parts.count == 3, let number = UInt64(parts[0]), number > 0
         else { replyHandler(nil, "无效请求"); return }
         let id = parts[0], op = parts[1], body = parts[2]
+        if op == "scan" {
+            guard let host else { replyHandler(nil, "无法打开相机"); return }
+            RoomScanner.show(from: host) { answer in replyHandler("\(id)|\(answer)", nil) }
+            return
+        }
         if op == "cancel" {
             work[id]?.cancel()
             replyHandler("", nil)
